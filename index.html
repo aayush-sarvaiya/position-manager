@@ -318,6 +318,40 @@
   details.correct { margin-top:16px; border:1px solid var(--border); border-radius:10px; padding:10px 13px; }
   details.correct summary { font-size:11px; font-weight:700; color:var(--text2); cursor:pointer; }
 
+  /* Report card */
+  .rc-card { background:linear-gradient(160deg,#0f2d27,#11332b); border:1px solid rgba(110,231,183,0.18); border-radius:18px; padding:22px 24px 16px; margin-bottom:16px; color:#ecf3ef; box-shadow:var(--shadow); }
+  .rc-top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+  .rc-kicker { font-size:10px; letter-spacing:.14em; font-weight:700; color:#6ee7b7; text-transform:uppercase; margin-bottom:6px; }
+  .rc-title { font-family:Georgia,'Times New Roman',serif; font-size:26px; font-weight:700; letter-spacing:-.3px; }
+  .rc-sub { font-size:12px; color:#9fb8ae; margin-top:4px; }
+  .rc-seg { display:inline-flex; gap:3px; background:rgba(255,255,255,0.07); border-radius:9px; padding:3px; }
+  .rc-seg button { border:none; background:transparent; color:#9fb8ae; border-radius:7px; padding:5px 12px; font-size:11px; font-weight:700; cursor:pointer; font-family:'Montserrat',sans-serif; }
+  .rc-seg button.on { background:#6ee7b7; color:#0f2d27; }
+  .rc-custom { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:-6px 0 16px; font-size:11px; color:#9fb8ae; font-weight:600; }
+  .rc-custom input { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.18); color:#ecf3ef; border-radius:7px; padding:5px 9px; font-size:11px; font-family:'Montserrat',sans-serif; color-scheme:dark; outline:none; }
+  .rc-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:22px; align-items:start; }
+  .rc-score { font-family:Georgia,'Times New Roman',serif; font-size:78px; line-height:1; font-weight:700; letter-spacing:-2px; }
+  .rc-score span { color:#9fb8ae; font-size:56px; }
+  .rc-score-l { font-size:13px; color:#c3d6cd; margin:6px 0 16px 2px; }
+  .rc-tiles { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .rc-tile { background:rgba(255,255,255,0.06); border-radius:10px; padding:10px 13px; }
+  .rc-tile-l { font-size:11px; color:#9fb8ae; margin-bottom:4px; }
+  .rc-tile-v { font-family:Georgia,'Times New Roman',serif; font-size:21px; font-weight:700; }
+  .rc-tile-s { font-size:10px; color:#8aa59a; margin-top:2px; }
+  .rc-rows { display:flex; flex-direction:column; gap:8px; }
+  .rc-row { display:flex; justify-content:space-between; align-items:center; gap:10px; background:rgba(255,255,255,0.06); border-radius:11px; padding:11px 14px; }
+  .rc-h { font-size:14px; font-weight:600; }
+  .rc-d { font-size:11px; color:#9fb8ae; margin-top:3px; line-height:1.45; }
+  .rc-pill { font-size:10px; font-weight:800; letter-spacing:.04em; border-radius:20px; padding:4px 11px; flex-shrink:0; }
+  .rc-pill.ok { background:rgba(52,211,153,0.16); color:#6ee7b7; }
+  .rc-pill.leak { background:rgba(248,113,113,0.2); color:#fca5a5; }
+  .rc-pill.na { background:rgba(255,255,255,0.08); color:#9fb8ae; }
+  .rc-foot { margin-top:14px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.1); font-size:10px; color:#8aa59a; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .rc-how { margin-top:8px; font-size:11px; color:#9fb8ae; }
+  .rc-how summary { cursor:pointer; font-weight:700; color:#c3d6cd; }
+  .rc-how ul { margin:8px 0 0 16px; line-height:1.7; }
+  @media (max-width:700px){ .rc-body { grid-template-columns:1fr; } .rc-score { font-size:64px; } .rc-title { font-size:22px; } }
+
   /* FY summary */
   .fy-head, .fy-row { display:grid; grid-template-columns:90px 60px 60px 100px 80px 80px minmax(80px,1fr); gap:6px; padding:10px 16px; align-items:center; min-width:640px; }
   .fy-head { background:var(--surface); border-bottom:1px solid var(--border); }
@@ -611,7 +645,7 @@ let editingId=null, closingId=null, reopeningId=null, addingId=null;
 let currentTab='positions', sortBy='default', toastTimer=null;
 let reasonTouched=false;
 let lossNudge={date:null,dismissedAt:0}, backupNudgeDismiss={date:null}, weekDigestDismiss={week:null};
-let journalView='monthly', selectedFY=null;
+let journalView='monthly', selectedFY=null, rcScope='ALL', rcFrom='', rcTo='';
 let openMonths=new Set();
 const eqUI={period:'ALL', mode:'weekly', from:'', to:''};
 
@@ -1458,7 +1492,7 @@ function confirmClose(){
     initialSL:p.stopLoss, entryDate:p.entryDate, exitDate, holdingDays:daysBetween(p.entryDate,exitDate),
     reason:$('c-reason').value, notes:$('c-notes').value.trim(),
     stopLoss:p.stopLoss, currentSL:p.currentSL||p.stopLoss, target:p.target,
-    isPartial, remainingQty:isPartial?p.qty-closeQty:0, addCount:(p.adds||[]).length,
+    isPartial, remainingQty:isPartial?p.qty-closeQty:0, addCount:(p.adds||[]).length, avgDowns:(p.adds||[]).filter(a=>a.price<a.prevAvg).length,
     cmpHistory:p.cmpHistory?[...p.cmpHistory]:[]
   };
   state.journal=[trade,...state.journal];
@@ -1778,8 +1812,153 @@ function renderJournal(){
   const toggle=`<div class="fy-toolbar"><div class="seg">
       <button class="${journalView==='monthly'?'on':''}" onclick="setJournalView('monthly')">Monthly</button>
       <button class="${journalView==='fy'?'on':''}" onclick="setJournalView('fy')">FY summary</button></div></div>`;
-  el.innerHTML=statsHTML+equityHTML+toggle+(journalView==='fy'?fyHTML():monthlyHTML());
+  el.innerHTML=statsHTML+`<div id="rc-wrap">${reportCardHTML()}</div>`+equityHTML+toggle+(journalView==='fy'?fyHTML():monthlyHTML());
   setTimeout(drawEquityChart,0);
+}
+
+// ── Report card ──────────────────────────
+function setRcScope(k){
+  rcScope=k;
+  if(k==='CUST'&&(!rcFrom||!rcTo)){
+    const ds=state.journal.map(j=>j.exitDate).filter(Boolean).sort();
+    rcFrom=rcFrom||ds[0]||today(); rcTo=rcTo||ds[ds.length-1]||today();
+  }
+  const w=$('rc-wrap'); if(w) w.innerHTML=reportCardHTML();
+}
+function setRcRange(){
+  const f=$('rc-from'), t=$('rc-to'); if(!f||!t) return;
+  rcFrom=f.value||rcFrom; rcTo=t.value||rcTo;
+  const w=$('rc-wrap'); if(w) w.innerHTML=reportCardHTML();
+}
+function rcTrades(){
+  const all=state.journal.filter(j=>j.exitDate);
+  const lastStr=lastTradeDate(), last=pd(lastStr);
+  const back=n=>ymd(new Date(last.getTime()-n*86400000));
+  let from='0000-00-00', to='9999-12-31', label='All time';
+  if(rcScope==='1M'){ from=back(30); label='Last 30 days'; }
+  else if(rcScope==='3M'){ from=back(91); label='Last 3 months'; }
+  else if(rcScope==='FY'){ const k=fyKeyOf(lastStr), r=fyRange(k); from=r.from; to=r.to; label=fyLabel(k); }
+  else if(rcScope==='CUST'){ from=rcFrom||from; to=rcTo||to; label='Custom range'; }
+  const inScope=all.filter(j=>j.exitDate>=from&&j.exitDate<=to);
+  const isRT=j=>j.isRoundTrip||j.reason==='Same-Day Reopen';
+  return {trades:inScope.filter(j=>!isRT(j)), reopens:inScope.filter(isRT), from, to, label};
+}
+function computeReportCard(trades,reopens){
+  const n=trades.length, MIN=10;
+  const wins=trades.filter(t=>t.pnl>0), losses=trades.filter(t=>t.pnl<=0);
+  const sumW=wins.reduce((s,t)=>s+t.pnl,0), sumL=losses.reduce((s,t)=>s+t.pnl,0);
+  const avgW=wins.length?sumW/wins.length:0, avgL=losses.length?sumL/losses.length:0;
+  const avgWpct=wins.length?wins.reduce((s,t)=>s+t.pnlPct,0)/wins.length:0, avgLpct=losses.length?losses.reduce((s,t)=>s+t.pnlPct,0)/losses.length:0;
+  const stats={n,winRate:n?wins.length/n*100:0,payoff:Math.abs(avgL)>0?avgW/Math.abs(avgL):null,avgW,avgL,avgWpct,avgLpct};
+  const h=[]; const need=`Need ${MIN}+ closed trades`;
+  const add=(name,status,detail)=>h.push({name,status,detail});
+  const R=v=>(v>=0?'+':'−')+'₹'+fmt(Math.abs(v),0);
+
+  // 1. Cutting losers on time
+  const lr=losses.filter(t=>t.pnl<0&&t.rMultiple!=null);
+  if(n<MIN||lr.length<5) add('Cutting losers on time','na',n<MIN?need:'Too few losers with an initial SL to judge');
+  else { const late=lr.filter(t=>t.rMultiple<-1.2).length, pc=late/lr.length;
+    add('Cutting losers on time',pc>0.15?'leak':'ok',`${late} of ${lr.length} losers ran past −1.2R (${fmt(pc*100,0)}%)`); }
+
+  // 2. Wins covering losses
+  if(n<MIN) add('Wins covering losses','na',need);
+  else { const pf=sumL<0?sumW/Math.abs(sumL):null;
+    add('Wins covering losses',(pf==null||pf>1)?'ok':'leak',pf==null?'No losing trades':`Profit factor ${fmt(pf,2)} · net ${R(sumW+sumL)}`); }
+
+  // 3. Avoiding deep losses
+  if(n<MIN) add('Avoiding deep losses','na',need);
+  else { const deep=trades.filter(t=>t.pnl<0&&((t.rMultiple!=null&&t.rMultiple<=-2)||((t.capitalImpactPct!=null?t.capitalImpactPct:t.pnl/state.capital*100)<=-2))).length;
+    add('Avoiding deep losses',(deep>=2&&deep/n>=0.03)?'leak':'ok',deep?`${deep} trade${deep>1?'s':''} lost more than 2R or 2% of capital`:'No loss beyond 2R or 2% of capital'); }
+
+  // 4. Not overtrading
+  if(n<MIN) add('Not overtrading','na',need);
+  else { const sh=trades.filter(t=>t.holdingDays<=2), shNet=sh.reduce((s,t)=>s+t.pnl,0), share=sh.length/n;
+    add('Not overtrading',(share>0.35&&shNet<0)?'leak':'ok',`${sh.length} of ${n} trades lasted ≤2 days (${R(shNet)} net)`); }
+
+  // 5. Keeping charges in check
+  const gross=trades.reduce((s,t)=>s+(t.grossPnl!=null?t.grossPnl:t.pnl),0), ch=trades.reduce((s,t)=>s+(t.charges?.total||0),0);
+  if(n<MIN) add('Keeping charges in check','na',need);
+  else if(!ch) add('Keeping charges in check','na','No charge data on these trades');
+  else add('Keeping charges in check',(gross>0&&ch/gross<=0.2)?'ok':'leak',gross>0?`Charges took ${fmt(ch/gross*100,0)}% of gross profit (${R(-ch)})`:`Charges ${R(-ch)} on a gross ${R(gross)}`);
+
+  // 6. Same-day reopens (sold, then bought back the same day)
+  const rtNet=reopens.reduce((s,t)=>s+t.pnl,0);
+  add('Not flip-flopping (same-day reopens)',(reopens.length>=2&&rtNet<0)?'leak':'ok',
+    reopens.length?`${reopens.length} same-day reopen${reopens.length>1?'s':''} · net ${R(rtNet)}`:'No same-day reopens');
+
+  // 7. Always using a stop
+  if(n<MIN) add('Always using a stop','na',need);
+  else { const ns=trades.filter(t=>!t.initialSL||t.initialSL>=t.entryPrice).length, pc=ns/n;
+    add('Always using a stop',pc>0.05?'leak':'ok',ns?`${ns} of ${n} trades had no initial SL (${fmt(pc*100,0)}%)`:'Every trade had an initial SL'); }
+
+  // 8. Letting winners run
+  const rW=wins.filter(t=>t.rMultiple!=null);
+  if(wins.length<5) add('Letting winners run','na',n<MIN?need:'Too few winners to judge');
+  else { const hw=wins.reduce((s,t)=>s+t.holdingDays,0)/wins.length, hl=losses.length?losses.reduce((s,t)=>s+t.holdingDays,0)/losses.length:0;
+    const avgRw=rW.length>=5?rW.reduce((s,t)=>s+t.rMultiple,0)/rW.length:null;
+    add('Letting winners run',(hw<hl||(avgRw!=null&&avgRw<1))?'leak':'ok',`Winners held ${hw.toFixed(1)}d vs losers ${hl.toFixed(1)}d${avgRw!=null?` · avg winner ${avgRw>=0?'+':''}${avgRw.toFixed(2)}R`:''}`); }
+
+  // 9. Sizing risk sensibly — initial risk vs capital at entry
+  const sized=trades.filter(t=>t.initialSL&&t.initialSL<t.entryPrice);
+  if(sized.length<MIN) add('Sizing risk sensibly','na',n<MIN?need:'Too few trades with an initial SL');
+  else { const heavy=sized.filter(t=>{ const base=balanceAt(t.entryDate)||state.capital; return base>0&&((t.entryPrice-t.initialSL)*t.qty/base*100)>1.5; }).length;
+    add('Sizing risk sensibly',heavy/sized.length>0.10?'leak':'ok',heavy?`${heavy} of ${sized.length} trades risked more than 1.5% of capital`:'No trade risked more than 1.5% of capital'); }
+
+  // 10. Sitting out loss streaks — entered while your last 3 closed trades were all losses
+  if(n<MIN) add('Sitting out loss streaks','na',need);
+  else {
+    const hist=state.journal.filter(j=>!(j.isRoundTrip||j.reason==='Same-Day Reopen')&&j.exitDate).sort((a,b)=>a.exitDate<b.exitDate?-1:a.exitDate>b.exitDate?1:a.id-b.id);
+    let k=0, net=0;
+    trades.forEach(t=>{
+      const prior=hist.filter(x=>x.id!==t.id&&x.exitDate<=t.entryDate).slice(-3);
+      if(prior.length===3&&prior.every(x=>x.pnl<=0)){ k++; net+=t.pnl; }
+    });
+    add('Sitting out loss streaks',(k>=3&&net<0)?'leak':'ok',k?`${k} trade${k>1?'s':''} entered after 3+ straight losses · net ${R(net)}`:'No trades entered after 3+ straight losses');
+  }
+  return {stats,habits:h};
+}
+function reportCardHTML(){
+  const {trades,reopens,from,to,label}=rcTrades();
+  const {stats,habits}=computeReportCard(trades,reopens);
+  const judged=habits.filter(x=>x.status!=='na'), okN=judged.filter(x=>x.status==='ok').length;
+  const scopes=[['ALL','All'],['FY','FY'],['3M','3M'],['1M','1M'],['CUST','Custom']];
+  const fd=d=>fmtDate(d,{day:'2-digit',month:'short',year:'2-digit'});
+  const range=trades.length?`${fd(trades.reduce((m,t)=>t.exitDate<m?t.exitDate:m,trades[0].exitDate))} – ${fd(trades.reduce((m,t)=>t.exitDate>m?t.exitDate:m,trades[0].exitDate))}`:'';
+  const tile=(l,v,sub)=>`<div class="rc-tile"><div class="rc-tile-l">${l}</div><div class="rc-tile-v">${v}</div>${sub?`<div class="rc-tile-s">${sub}</div>`:''}</div>`;
+  const sg=v=>(v>=0?'+':'−')+fmt(Math.abs(v),1)+'%';
+  const sr=v=>(v>=0?'+':'−')+fmtC(Math.abs(v));
+  const rows=habits.map(x=>`<div class="rc-row"><div><div class="rc-h">${x.name}</div><div class="rc-d">${x.detail}</div></div><span class="rc-pill ${x.status}">${x.status==='ok'?'OK':x.status==='leak'?'LEAK':'N/A'}</span></div>`).join('');
+  const custom=rcScope==='CUST'?`<div class="rc-custom"><span>From</span><input type="date" id="rc-from" value="${rcFrom}" onchange="setRcRange()"><span>To</span><input type="date" id="rc-to" value="${rcTo}" onchange="setRcRange()"></div>`:'';
+  return `<div class="rc-card">
+    <div class="rc-top"><div><div class="rc-kicker">Your numbers · ${label}</div><div class="rc-title">Trading Report Card</div>
+      <div class="rc-sub">${stats.n} closed trades${range?' · '+range:''}${reopens.length?` · ${reopens.length} same-day reopen${reopens.length>1?'s':''}`:''}</div></div>
+      <div class="rc-seg">${scopes.map(([k,l])=>`<button class="${rcScope===k?'on':''}" onclick="setRcScope('${k}')">${l}</button>`).join('')}</div></div>
+    ${custom}
+    <div class="rc-body">
+      <div><div class="rc-score">${judged.length?okN:'–'}<span>/${judged.length||habits.length}</span></div><div class="rc-score-l">habits with no leak found</div>
+        <div class="rc-tiles">
+          ${tile('Win rate',stats.n?fmt(stats.winRate,0)+'%':'—','')}
+          ${tile('Payoff',stats.payoff!=null?fmt(stats.payoff,2):'—','avg win ÷ avg loss (₹)')}
+          ${tile('Avg win',stats.n?sg(stats.avgWpct):'—',stats.n?sr(stats.avgW)+' per win':'')}
+          ${tile('Avg loss',stats.n?sg(stats.avgLpct):'—',stats.n?sr(stats.avgL)+' per loss':'')}
+        </div></div>
+      <div class="rc-rows">${rows}</div>
+    </div>
+    <div class="rc-foot"><span>Closed trades only (net of charges). Not investment advice.</span><span>Same-day reopen round-trips are judged separately, not counted as trades</span></div>
+    <details class="rc-how"><summary>How each habit is scored</summary><ul>
+      <li><b>Cutting losers on time:</b> leak if more than 15% of losing trades ran past −1.2R (needs an initial SL).</li>
+      <li><b>Wins covering losses:</b> leak if profit factor (total wins ÷ total losses) is 1.0 or below.</li>
+      <li><b>Avoiding deep losses:</b> leak if 2+ trades (and 3%+ of all trades) lost more than 2R or 2% of capital.</li>
+      <li><b>Not overtrading:</b> leak if over 35% of trades lasted 2 days or less <i>and</i> those trades lost money overall.</li>
+      <li><b>Keeping charges in check:</b> leak if charges exceed 20% of gross profit.</li>
+      <li><b>Not flip-flopping:</b> leak if you did 2+ same-day reopens (sold, then bought back) and they lost money overall.</li>
+      <li><b>Always using a stop:</b> leak if more than 5% of trades had no initial SL.</li>
+      <li><b>Letting winners run:</b> leak if winners were held shorter than losers on average, or the average winner made less than +1R.</li>
+      <li><b>Sizing risk sensibly:</b> leak if more than 10% of trades risked over 1.5% of your capital (initial SL distance × qty).</li>
+      <li><b>Sitting out loss streaks:</b> leak if you entered 3+ trades right after 3 straight losses and those trades lost money overall.</li>
+      <li>A habit shows N/A (and isn't scored) when there are fewer than 10 trades in the selected period.</li>
+    </ul></details>
+  </div>`;
 }
 
 function jRowHTML(j,bestId,worstId){
@@ -2115,6 +2294,32 @@ render();
 maybeAutoBackup();
 // Ask the browser not to evict our data under storage pressure
 try { if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); } catch(e){}
+
+// Auto-update check: whenever you come back to the app, compare this page with the latest copy on the server.
+// No version number to bump — if position-manager.html changed at all, you get a "tap to reload" prompt.
+(function(){
+  const url=location.href.split('#')[0];
+  let baseline=null, notified=null, lastCheck=0;
+  const hashStr=t=>{ let h=5381; for(let i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))|0; return t.length+':'+h; };
+  async function latestHash(){
+    const r=await fetch(url,{cache:'no-store'}); if(!r.ok) throw new Error('bad');
+    return hashStr(await r.text());
+  }
+  async function check(){
+    const now=Date.now(); if(now-lastCheck<60000) return; lastCheck=now;
+    try {
+      const h=await latestHash();
+      if(baseline===null){ baseline=h; return; }
+      if(h!==baseline&&h!==notified){
+        notified=h;
+        showToast('info','🔄 New version available','Tap here to reload and use the latest version.',()=>location.reload());
+      }
+    } catch(e){}   // offline or blocked — try again next time
+  }
+  setTimeout(check,3000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) check(); });
+  window.addEventListener('focus',check);
+})();
 
 // Service worker + "new version" prompt
 if('serviceWorker' in navigator){
