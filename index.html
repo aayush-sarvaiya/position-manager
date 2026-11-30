@@ -1830,6 +1830,11 @@ function setRcRange(){
   rcFrom=f.value||rcFrom; rcTo=t.value||rcTo;
   const w=$('rc-wrap'); if(w) w.innerHTML=reportCardHTML();
 }
+function tradingGap(a,b){   // weekdays after date a, up to and including b (Mon–Fri; holidays not counted)
+  let d=pd(a); const end=pd(b); let n=0;
+  while(d<end){ d.setDate(d.getDate()+1); const w=d.getDay(); if(w!==0&&w!==6) n++; }
+  return n;
+}
 function rcTrades(){
   const all=state.journal.filter(j=>j.exitDate);
   const lastStr=lastTradeDate(), last=pd(lastStr);
@@ -1911,9 +1916,10 @@ function computeReportCard(trades,reopens){
     let k=0, net=0;
     trades.forEach(t=>{
       const prior=hist.filter(x=>x.id!==t.id&&x.exitDate<=t.entryDate).slice(-3);
-      if(prior.length===3&&prior.every(x=>x.pnl<=0)){ k++; net+=t.pnl; }
+      // only counts if you jumped back in within 2 trading days of the 3rd loss closing — a longer break counts as sitting out
+      if(prior.length===3&&prior.every(x=>x.pnl<=0)&&tradingGap(prior[2].exitDate,t.entryDate)<=2){ k++; net+=t.pnl; }
     });
-    add('Sitting out loss streaks',(k>=3&&net<0)?'leak':'ok',k?`${k} trade${k>1?'s':''} entered after 3+ straight losses · net ${R(net)}`:'No trades entered after 3+ straight losses');
+    add('Sitting out loss streaks',(k>=3&&net<0)?'leak':'ok',k?`${k} trade${k>1?'s':''} entered within 2 trading days of a 3-loss streak · net ${R(net)}`:'Took a break after every 3-loss streak');
   }
   return {stats,habits:h};
 }
@@ -1955,7 +1961,7 @@ function reportCardHTML(){
       <li><b>Always using a stop:</b> leak if more than 5% of trades had no initial SL.</li>
       <li><b>Letting winners run:</b> leak if winners were held shorter than losers on average, or the average winner made less than +1R.</li>
       <li><b>Sizing risk sensibly:</b> leak if more than 10% of trades risked over 1.5% of your capital (initial SL distance × qty).</li>
-      <li><b>Sitting out loss streaks:</b> leak if you entered 3+ trades right after 3 straight losses and those trades lost money overall.</li>
+      <li><b>Sitting out loss streaks:</b> after 3 straight losses, any trade you enter within 2 trading days of the last loss counts as not sitting out. Leak if 3+ such trades and they lost money overall. A longer break doesn't count against you.</li>
       <li>A habit shows N/A (and isn't scored) when there are fewer than 10 trades in the selected period.</li>
     </ul></details>
   </div>`;
