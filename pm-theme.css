@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Montserrat:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:opsz,wght@9..144,500;9..144,600&family=Montserrat:wght@400;500;600;700&display=swap');
 /* Position Manager: premium theme (same look as the EOD Scanner).
    Loaded after the app's own styles, so nothing in position-manager.html changes.
    To go back to the old look, delete the <link> line that points to this file. */
@@ -38,7 +38,7 @@
    
    
    ,system-ui,-apple-system,'Segoe UI',sans-serif !important}
-.header-left h1,.metric-value,.card-symbol,.card-pnl-pct,.modal-title,.rc-title,.rc-score,.rc-score span,.rc-tile-v,.eq-stat-v,.cap-summary b,.pnl-preview-value,.net-pnl-value,.heatmap-title{font-family:Fraunces,Georgia,serif !important}
+.header-left h1,.metric-value,.card-symbol,.card-pnl-pct,.modal-title,.rc-title,.rc-score,.rc-score span,.rc-tile-v,.eq-stat-v,.cap-summary b,.pnl-preview-value,.net-pnl-value,.heatmap-title{font-family: Montserrat, sans-serif !important;}
 body{-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 .app{max-width:1500px}
 
