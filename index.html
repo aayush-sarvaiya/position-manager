@@ -439,6 +439,9 @@
       <button class="btn btn-orange" onclick="openBulkCMPModal()">✏ Update CMPs</button>
       <button class="btn btn-backup" onclick="backupData()">⬇ Backup</button>
       <button class="btn btn-backup" onclick="document.getElementById('restoreInput').click()">⬆ Restore</button>
+<button class="btn btn-secondary" onclick="connectPositionSync()">☁ Connect GitHub</button>
+<button class="btn btn-primary" onclick="syncNow()">↕ Sync Now</button>
+<button class="btn btn-secondary" onclick="pullFromCloud()">⬇ Pull Cloud</button>
       <input type="file" id="restoreInput" accept=".json" style="display:none" onchange="restoreData(event)">
       <button class="btn btn-funds" onclick="openCapitalModal()">💰 Funds</button>
       <button class="btn btn-primary" onclick="openAddModal()">＋ Position</button>
@@ -756,8 +759,13 @@ function normalizeState(){
   state.positions.forEach(p=>{ if(!p.instrument) p.instrument='equity'; if(!p.cmpHistory) p.cmpHistory=[]; });
 }
 function saveState(){
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-  catch(e){ showToast('sl','⚠️ Could not save','Browser storage is full or blocked. Take a ⬇ Backup now so you don\'t lose data.'); }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    pmScheduleAutoSync();
+  }
+  catch(e){
+    showToast('sl','⚠️ Could not save','Browser storage is full or blocked. Take a ⬇ Backup now so you don\'t lose data.');
+  }
 }
 function loadState(){
   try { const r=localStorage.getItem(STORAGE_KEY); if(r) state=JSON.parse(r); } catch(e){}
@@ -793,6 +801,309 @@ function restoreData(event){
   };
   reader.readAsText(file);
 }
+
+
+// ══════════════════════════════════════════
+//  GITHUB GIST CLOUD SYNC
+// ══════════════════════════════════════════
+
+const PM_SYNC = {
+  tokenKey: 'pm-github-token',
+  gistKey: 'pm-github-gist-id',
+  revisionKey: 'pm-github-cloud-revision',
+  enabledKey: 'pm-github-auto-sync',
+  fileName: 'positions-manager.json'
+};
+
+let pmSyncTimer = null;
+let pmSyncBusy = false;
+let pmApplyingCloud = false;
+
+function pmSyncHeaders() {
+  const token = localStorage.getItem(PM_SYNC.tokenKey);
+  if (!token) throw new Error('Connect your GitHub account first.');
+
+  return {
+    'Authorization': 'Bearer ' + token,
+    'Accept': 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  };
+}
+
+function pmSyncStatus(message) {
+  console.log('[Position Manager Sync]', message);
+  showToast('info', '☁ Cloud Sync', message);
+}
+
+async function pmGetGist() {
+  const id = localStorage.getItem(PM_SYNC.gistKey);
+  if (!id) throw new Error('No Gist connected.');
+
+  const response = await fetch(
+    'https://api.github.com/gists/' + encodeURIComponent(id),
+    { headers: pmSyncHeaders(), cache: 'no-store' }
+  );
+
+  if (!response.ok) throw new Error('Could not access your GitHub Gist.');
+
+  return response.json();
+}
+
+function pmCloudPayload() {
+  return {
+    app: 'position-manager',
+    revision: Date.now(),
+    updatedAt: new Date().toISOString(),
+    state: state
+  };
+}
+
+async function pmReadCloud(gist) {
+  const file = gist.files && gist.files[PM_SYNC.fileName];
+  if (!file) throw new Error('Position Manager data file not found in Gist.');
+
+  let content = file.content;
+
+  if (file.truncated && file.raw_url) {
+    const response = await fetch(file.raw_url, { cache: 'no-store' });
+    if (!response.ok) throw new Error('Could not download complete cloud data.');
+    content = await response.text();
+  }
+
+  const data = JSON.parse(content);
+
+  if (data.app !== 'position-manager' ||
+      !data.state ||
+      !Array.isArray(data.state.positions) ||
+      !Array.isArray(data.state.journal)) {
+    throw new Error('Invalid Position Manager cloud data.');
+  }
+
+  return data;
+}
+
+async function pmUpload(createIfMissing = false) {
+  if (pmSyncBusy) return;
+  pmSyncBusy = true;
+
+  try {
+    const id = localStorage.getItem(PM_SYNC.gistKey);
+    const headers = {
+      ...pmSyncHeaders(),
+      'Content-Type': 'application/json'
+    };
+
+    let url = 'https://api.github.com/gists';
+    let method = 'POST';
+
+    if (id) {
+      const gist = await pmGetGist();
+      const cloud = await pmReadCloud(gist);
+      const knownRevision = localStorage.getItem(PM_SYNC.revisionKey);
+
+      if (knownRevision === null ||
+          String(cloud.revision) !== knownRevision) {
+        throw new Error(
+          'Cloud data has changed since your last sync. Pull from Cloud first to avoid overwriting newer data.'
+        );
+      }
+
+      url += '/' + encodeURIComponent(id);
+      method = 'PATCH';
+    } else if (!createIfMissing) {
+      throw new Error('Connect GitHub first.');
+    }
+
+    const payload = pmCloudPayload();
+
+    const body = {
+      description: 'Position Manager private cloud backup',
+      public: false,
+      files: {
+        [PM_SYNC.fileName]: {
+          content: JSON.stringify(payload, null, 2)
+        }
+      }
+    };
+
+    const response = await fetch(url, {
+      method,
+      headers,
+      body: JSON.stringify(body)
+    });
+
+    if (!response.ok) {
+      throw new Error('GitHub upload failed: ' + response.status);
+    }
+
+    const result = await response.json();
+
+    if (!id) {
+      localStorage.setItem(PM_SYNC.gistKey, result.id);
+    }
+
+    localStorage.setItem(
+      PM_SYNC.revisionKey,
+      String(payload.revision)
+    );
+
+    localStorage.setItem(PM_SYNC.enabledKey, 'true');
+    localStorage.setItem('pm-github-last-sync', new Date().toISOString());
+
+    pmSyncStatus('Successfully uploaded your latest data.');
+
+    return result;
+
+  } finally {
+    pmSyncBusy = false;
+  }
+}
+
+async function connectPositionSync() {
+  try {
+    let token = localStorage.getItem(PM_SYNC.tokenKey) || '';
+
+    token = prompt(
+      'Enter your new GitHub Personal Access Token (Classic):',
+      token
+    );
+
+    if (!token) return;
+
+    localStorage.setItem(PM_SYNC.tokenKey, token.trim());
+
+    let gistId = localStorage.getItem(PM_SYNC.gistKey) || '';
+
+    gistId = prompt(
+      'Enter your existing Position Manager Gist ID, or leave blank to create a new private Gist:',
+      gistId
+    );
+
+    if (gistId === null) return;
+
+    gistId = gistId.trim();
+
+    if (gistId) {
+      localStorage.setItem(PM_SYNC.gistKey, gistId);
+
+      const gist = await pmGetGist();
+      const cloud = await pmReadCloud(gist);
+
+      if (!confirm(
+        'A cloud backup was found containing ' +
+        cloud.state.positions.length + ' positions and ' +
+        cloud.state.journal.length + ' journal entries.\n\n' +
+        'Pull this cloud data onto this device?'
+      )) return;
+
+      pmApplyingCloud = true;
+      state = cloud.state;
+      normalizeState();
+      saveState();
+      render();
+      pmApplyingCloud = false;
+
+      localStorage.setItem(PM_SYNC.revisionKey, String(cloud.revision));
+      localStorage.setItem(PM_SYNC.enabledKey, 'true');
+
+      pmSyncStatus('Connected and downloaded cloud data.');
+
+    } else {
+      // Create a separate private Gist for Position Manager.
+      localStorage.removeItem(PM_SYNC.gistKey);
+      localStorage.removeItem(PM_SYNC.revisionKey);
+
+      await pmUpload(true);
+
+      const newId = localStorage.getItem(PM_SYNC.gistKey);
+
+      alert(
+        'Position Manager connected successfully!\n\n' +
+        'Your private Gist ID is:\n' + newId +
+        '\n\nSave this ID. You will need it to connect your other devices.'
+      );
+    }
+
+  } catch (error) {
+    pmApplyingCloud = false;
+    alert('GitHub connection error:\n' + error.message);
+  }
+}
+
+async function syncNow() {
+  try {
+    if (!localStorage.getItem(PM_SYNC.gistKey)) {
+      return connectPositionSync();
+    }
+
+    await pmUpload(false);
+
+  } catch (error) {
+    pmSyncStatus(error.message);
+  }
+}
+
+async function pullFromCloud() {
+  try {
+    if (!localStorage.getItem(PM_SYNC.gistKey)) {
+      return connectPositionSync();
+    }
+
+    if (!confirm(
+      'Download cloud data and replace the data on this device?\n\n' +
+      'Your current local data will be overwritten.'
+    )) return;
+
+    const gist = await pmGetGist();
+    const cloud = await pmReadCloud(gist);
+
+    pmApplyingCloud = true;
+    state = cloud.state;
+    normalizeState();
+    saveState();
+    render();
+    pmApplyingCloud = false;
+
+    localStorage.setItem(PM_SYNC.revisionKey, String(cloud.revision));
+    localStorage.setItem(PM_SYNC.enabledKey, 'true');
+
+    pmSyncStatus('Cloud data downloaded successfully.');
+
+  } catch (error) {
+    pmApplyingCloud = false;
+    alert('Cloud download failed:\n' + error.message);
+  }
+}
+
+function pmScheduleAutoSync() {
+  if (pmApplyingCloud ||
+      localStorage.getItem(PM_SYNC.enabledKey) !== 'true') return;
+
+  clearTimeout(pmSyncTimer);
+
+  pmSyncTimer = setTimeout(async () => {
+    try {
+      await pmUpload(false);
+    } catch (error) {
+      console.warn('Auto-sync paused:', error.message);
+      pmSyncStatus(error.message);
+    }
+  }, 2000);
+}
+
+function disconnectPositionSync() {
+  if (!confirm('Disconnect GitHub sync on this device? Your cloud data will NOT be deleted.')) return;
+
+  localStorage.removeItem(PM_SYNC.tokenKey);
+  localStorage.removeItem(PM_SYNC.gistKey);
+  localStorage.removeItem(PM_SYNC.revisionKey);
+  localStorage.removeItem(PM_SYNC.enabledKey);
+
+  clearTimeout(pmSyncTimer);
+  pmSyncStatus('Disconnected. Your cloud backup is preserved.');
+}
+
+  
 // Weekly silent fallback: if it's been 7+ days since a backup, download once.
 function maybeAutoBackup(){
   try {
