@@ -436,6 +436,7 @@
     </div>
     <div class="header-right">
       <button class="btn btn-secondary" id="theme-toggle" onclick="toggleTheme()">🌙</button>
+      <button class="btn btn-backup" id="pm-sync-toggle"> ☁ Sync </button>
       <button class="btn btn-orange" onclick="openBulkCMPModal()">✏ Update CMPs</button>
       <button class="btn btn-backup" onclick="backupData()">⬇ Backup</button>
       <button class="btn btn-backup" onclick="document.getElementById('restoreInput').click()">⬆ Restore</button>
@@ -445,6 +446,24 @@
     </div>
   </div>
 
+<div id="pm-sync-panel" class="card" style="display:none;margin-bottom:16px">
+  <b style="font-size:15px">☁ Position Manager Sync</b>
+  <p class="form-hint">
+    Syncs positions, journal and capital across devices using a private GitHub Gist.
+    Your token stays in this browser.
+  </p>
+  <input id="pm-sync-token" class="form-input" type="password"
+    placeholder="GitHub token (classic, gist permission)" autocomplete="off">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button class="btn btn-primary" id="pm-sync-connect">Connect</button>
+    <button class="btn btn-secondary" id="pm-sync-now">Sync Now</button>
+    <button class="btn btn-secondary" id="pm-sync-disconnect">Disconnect</button>
+  </div>
+  <div id="pm-sync-status" class="form-hint" style="margin-top:10px"></div>
+  <a class="form-hint" href="https://github.com/settings/tokens/new?scopes=gist&description=Position%20Manager%20Sync"
+     target="_blank" rel="noopener">Create GitHub token (select only gist)</a>
+</div>
+  
   <div class="metrics" id="metricsBar"></div>
 
   <div class="tabs">
