@@ -439,9 +439,6 @@
       <button class="btn btn-orange" onclick="openBulkCMPModal()">✏ Update CMPs</button>
       <button class="btn btn-backup" onclick="backupData()">⬇ Backup</button>
       <button class="btn btn-backup" onclick="document.getElementById('restoreInput').click()">⬆ Restore</button>
-<button class="btn btn-secondary" onclick="connectPositionSync()">☁ Connect GitHub</button>
-<button class="btn btn-primary" onclick="syncNow()">↕ Sync Now</button>
-<button class="btn btn-secondary" onclick="pullFromCloud()">⬇ Pull Cloud</button>
       <input type="file" id="restoreInput" accept=".json" style="display:none" onchange="restoreData(event)">
       <button class="btn btn-funds" onclick="openCapitalModal()">💰 Funds</button>
       <button class="btn btn-primary" onclick="openAddModal()">＋ Position</button>
@@ -759,13 +756,8 @@ function normalizeState(){
   state.positions.forEach(p=>{ if(!p.instrument) p.instrument='equity'; if(!p.cmpHistory) p.cmpHistory=[]; });
 }
 function saveState(){
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    pmScheduleAutoSync();
-  }
-  catch(e){
-    showToast('sl','⚠️ Could not save','Browser storage is full or blocked. Take a ⬇ Backup now so you don\'t lose data.');
-  }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch(e){ showToast('sl','⚠️ Could not save','Browser storage is full or blocked. Take a ⬇ Backup now so you don\'t lose data.'); }
 }
 function loadState(){
   try { const r=localStorage.getItem(STORAGE_KEY); if(r) state=JSON.parse(r); } catch(e){}
@@ -801,309 +793,6 @@ function restoreData(event){
   };
   reader.readAsText(file);
 }
-
-
-// ══════════════════════════════════════════
-//  GITHUB GIST CLOUD SYNC
-// ══════════════════════════════════════════
-
-const PM_SYNC = {
-  tokenKey: 'pm-github-token',
-  gistKey: 'pm-github-gist-id',
-  revisionKey: 'pm-github-cloud-revision',
-  enabledKey: 'pm-github-auto-sync',
-  fileName: 'positions-manager.json'
-};
-
-let pmSyncTimer = null;
-let pmSyncBusy = false;
-let pmApplyingCloud = false;
-
-function pmSyncHeaders() {
-  const token = localStorage.getItem(PM_SYNC.tokenKey);
-  if (!token) throw new Error('Connect your GitHub account first.');
-
-  return {
-    'Authorization': 'Bearer ' + token,
-    'Accept': 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2022-11-28'
-  };
-}
-
-function pmSyncStatus(message) {
-  console.log('[Position Manager Sync]', message);
-  showToast('info', '☁ Cloud Sync', message);
-}
-
-async function pmGetGist() {
-  const id = localStorage.getItem(PM_SYNC.gistKey);
-  if (!id) throw new Error('No Gist connected.');
-
-  const response = await fetch(
-    'https://api.github.com/gists/' + encodeURIComponent(id),
-    { headers: pmSyncHeaders(), cache: 'no-store' }
-  );
-
-  if (!response.ok) throw new Error('Could not access your GitHub Gist.');
-
-  return response.json();
-}
-
-function pmCloudPayload() {
-  return {
-    app: 'position-manager',
-    revision: Date.now(),
-    updatedAt: new Date().toISOString(),
-    state: state
-  };
-}
-
-async function pmReadCloud(gist) {
-  const file = gist.files && gist.files[PM_SYNC.fileName];
-  if (!file) throw new Error('Position Manager data file not found in Gist.');
-
-  let content = file.content;
-
-  if (file.truncated && file.raw_url) {
-    const response = await fetch(file.raw_url, { cache: 'no-store' });
-    if (!response.ok) throw new Error('Could not download complete cloud data.');
-    content = await response.text();
-  }
-
-  const data = JSON.parse(content);
-
-  if (data.app !== 'position-manager' ||
-      !data.state ||
-      !Array.isArray(data.state.positions) ||
-      !Array.isArray(data.state.journal)) {
-    throw new Error('Invalid Position Manager cloud data.');
-  }
-
-  return data;
-}
-
-async function pmUpload(createIfMissing = false) {
-  if (pmSyncBusy) return;
-  pmSyncBusy = true;
-
-  try {
-    const id = localStorage.getItem(PM_SYNC.gistKey);
-    const headers = {
-      ...pmSyncHeaders(),
-      'Content-Type': 'application/json'
-    };
-
-    let url = 'https://api.github.com/gists';
-    let method = 'POST';
-
-    if (id) {
-      const gist = await pmGetGist();
-      const cloud = await pmReadCloud(gist);
-      const knownRevision = localStorage.getItem(PM_SYNC.revisionKey);
-
-      if (knownRevision === null ||
-          String(cloud.revision) !== knownRevision) {
-        throw new Error(
-          'Cloud data has changed since your last sync. Pull from Cloud first to avoid overwriting newer data.'
-        );
-      }
-
-      url += '/' + encodeURIComponent(id);
-      method = 'PATCH';
-    } else if (!createIfMissing) {
-      throw new Error('Connect GitHub first.');
-    }
-
-    const payload = pmCloudPayload();
-
-    const body = {
-      description: 'Position Manager private cloud backup',
-      public: false,
-      files: {
-        [PM_SYNC.fileName]: {
-          content: JSON.stringify(payload, null, 2)
-        }
-      }
-    };
-
-    const response = await fetch(url, {
-      method,
-      headers,
-      body: JSON.stringify(body)
-    });
-
-    if (!response.ok) {
-      throw new Error('GitHub upload failed: ' + response.status);
-    }
-
-    const result = await response.json();
-
-    if (!id) {
-      localStorage.setItem(PM_SYNC.gistKey, result.id);
-    }
-
-    localStorage.setItem(
-      PM_SYNC.revisionKey,
-      String(payload.revision)
-    );
-
-    localStorage.setItem(PM_SYNC.enabledKey, 'true');
-    localStorage.setItem('pm-github-last-sync', new Date().toISOString());
-
-    pmSyncStatus('Successfully uploaded your latest data.');
-
-    return result;
-
-  } finally {
-    pmSyncBusy = false;
-  }
-}
-
-async function connectPositionSync() {
-  try {
-    let token = localStorage.getItem(PM_SYNC.tokenKey) || '';
-
-    token = prompt(
-      'Enter your new GitHub Personal Access Token (Classic):',
-      token
-    );
-
-    if (!token) return;
-
-    localStorage.setItem(PM_SYNC.tokenKey, token.trim());
-
-    let gistId = localStorage.getItem(PM_SYNC.gistKey) || '';
-
-    gistId = prompt(
-      'Enter your existing Position Manager Gist ID, or leave blank to create a new private Gist:',
-      gistId
-    );
-
-    if (gistId === null) return;
-
-    gistId = gistId.trim();
-
-    if (gistId) {
-      localStorage.setItem(PM_SYNC.gistKey, gistId);
-
-      const gist = await pmGetGist();
-      const cloud = await pmReadCloud(gist);
-
-      if (!confirm(
-        'A cloud backup was found containing ' +
-        cloud.state.positions.length + ' positions and ' +
-        cloud.state.journal.length + ' journal entries.\n\n' +
-        'Pull this cloud data onto this device?'
-      )) return;
-
-      pmApplyingCloud = true;
-      state = cloud.state;
-      normalizeState();
-      saveState();
-      render();
-      pmApplyingCloud = false;
-
-      localStorage.setItem(PM_SYNC.revisionKey, String(cloud.revision));
-      localStorage.setItem(PM_SYNC.enabledKey, 'true');
-
-      pmSyncStatus('Connected and downloaded cloud data.');
-
-    } else {
-      // Create a separate private Gist for Position Manager.
-      localStorage.removeItem(PM_SYNC.gistKey);
-      localStorage.removeItem(PM_SYNC.revisionKey);
-
-      await pmUpload(true);
-
-      const newId = localStorage.getItem(PM_SYNC.gistKey);
-
-      alert(
-        'Position Manager connected successfully!\n\n' +
-        'Your private Gist ID is:\n' + newId +
-        '\n\nSave this ID. You will need it to connect your other devices.'
-      );
-    }
-
-  } catch (error) {
-    pmApplyingCloud = false;
-    alert('GitHub connection error:\n' + error.message);
-  }
-}
-
-async function syncNow() {
-  try {
-    if (!localStorage.getItem(PM_SYNC.gistKey)) {
-      return connectPositionSync();
-    }
-
-    await pmUpload(false);
-
-  } catch (error) {
-    pmSyncStatus(error.message);
-  }
-}
-
-async function pullFromCloud() {
-  try {
-    if (!localStorage.getItem(PM_SYNC.gistKey)) {
-      return connectPositionSync();
-    }
-
-    if (!confirm(
-      'Download cloud data and replace the data on this device?\n\n' +
-      'Your current local data will be overwritten.'
-    )) return;
-
-    const gist = await pmGetGist();
-    const cloud = await pmReadCloud(gist);
-
-    pmApplyingCloud = true;
-    state = cloud.state;
-    normalizeState();
-    saveState();
-    render();
-    pmApplyingCloud = false;
-
-    localStorage.setItem(PM_SYNC.revisionKey, String(cloud.revision));
-    localStorage.setItem(PM_SYNC.enabledKey, 'true');
-
-    pmSyncStatus('Cloud data downloaded successfully.');
-
-  } catch (error) {
-    pmApplyingCloud = false;
-    alert('Cloud download failed:\n' + error.message);
-  }
-}
-
-function pmScheduleAutoSync() {
-  if (pmApplyingCloud ||
-      localStorage.getItem(PM_SYNC.enabledKey) !== 'true') return;
-
-  clearTimeout(pmSyncTimer);
-
-  pmSyncTimer = setTimeout(async () => {
-    try {
-      await pmUpload(false);
-    } catch (error) {
-      console.warn('Auto-sync paused:', error.message);
-      pmSyncStatus(error.message);
-    }
-  }, 2000);
-}
-
-function disconnectPositionSync() {
-  if (!confirm('Disconnect GitHub sync on this device? Your cloud data will NOT be deleted.')) return;
-
-  localStorage.removeItem(PM_SYNC.tokenKey);
-  localStorage.removeItem(PM_SYNC.gistKey);
-  localStorage.removeItem(PM_SYNC.revisionKey);
-  localStorage.removeItem(PM_SYNC.enabledKey);
-
-  clearTimeout(pmSyncTimer);
-  pmSyncStatus('Disconnected. Your cloud backup is preserved.');
-}
-
-  
 // Weekly silent fallback: if it's been 7+ days since a backup, download once.
 function maybeAutoBackup(){
   try {
@@ -1526,7 +1215,7 @@ function renderPositions(){
   el.innerHTML=top+`<div class="dash-head"><div><div class="dash-eyebrow">NSE portfolio · live position tracker</div><div class="dash-title">Portfolio overview</div><div class="dash-note">A consolidated view of exposure, performance and open trade risk.</div></div><div class="dash-note">Prices last updated using your CMP entries</div></div>${kpis}
     <div class="dash-panels"><div class="dash-panel"><div class="dash-panel-title">Position allocation & performance</div><div style="overflow-x:auto"><table class="dash-table"><thead><tr><th>Symbol</th><th>Invested</th><th>Value</th><th>Open P&L</th><th>Weight</th></tr></thead><tbody>${rows}</tbody></table></div></div>
     <div class="dash-panel"><div class="dash-panel-title">P&L contribution by position</div>${contribHTML}</div></div>
-    <div class="dash-section"><div><div class="dash-section-title">Open positions</div><div class="dash-section-sub">Daily EOD candles from NSE Bhavcopy · tap a card for 30 sessions</div></div><div class="dash-note">${n} position${n!==1?'s':''}</div></div>
+    <div class="dash-section"><div><div class="dash-section-title">Open positions</div><div class="dash-section-sub">Daily EOD candles from NSE Bhavcopy · select a card to edit</div></div><div class="dash-note">${n} position${n!==1?'s':''}</div></div>
     ${sortBar}<div class="grid">${sortedPositions().map(cardHTML).join('')}</div>`;
 }
 
@@ -1573,26 +1262,23 @@ function recordedChartHTML(p,note){
   return `<div class="candle-wrap"><div class="candle-head"><span class="candle-label">Recorded CMP candles</span><span class="candle-last" style="color:${color}">₹${fmt(p.cmp)}</span></div><svg class="candle-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Candlestick-style chart from recorded CMP snapshots">${grid}${bars}${xLabels}</svg><div class="candle-disclaimer">${note}</div></div>`;
 }
 
-/* ===== Real EOD candles (NSE Bhavcopy, from the scanner's site/charts/<SYMBOL>.json) ===== */
+/* ===== Real EOD candles (NSE Bhavcopy from the scanner's site/charts/<SYMBOL>.json) ===== */
 const EOD_BASE_DEFAULT='https://aayush-sarvaiya.github.io/eod-scanner/charts/';
 const EOD_TTL=3*3600*1000;      // re-check at most every 3h (new EOD lands after the evening scan)
-const EOD_CACHE_KEY='pm-eod-cache-v2', EOD_KEEP=260, EOD_PERSIST_SYMS=25;
+const EOD_CACHE_KEY='pm-eod-cache-v1';
 function eodBase(){ try { const u=localStorage.getItem('pm-eod-url'); return (u||EOD_BASE_DEFAULT).replace(/\/?$/,'/'); } catch(e){ return EOD_BASE_DEFAULT; } }
 function eodKey(sym){ return String(sym||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'_'); }  // same rule as scanner.py's charts/ filenames
 let eodCache={};
 try { eodCache=JSON.parse(localStorage.getItem(EOD_CACHE_KEY)||'{}')||{}; } catch(e){ eodCache={}; }
 function eodPersist(){
-  const keys=Object.keys(eodCache).filter(k=>eodCache[k]&&eodCache[k].rows&&eodCache[k].rows.length)
-    .sort((a,b)=>(eodCache[b].fetchedAt||0)-(eodCache[a].fetchedAt||0)).slice(0,EOD_PERSIST_SYMS);
-  const out={}; keys.forEach(k=>{ const e=eodCache[k]; out[k]={rows:e.rows,updated:e.updated,fetchedAt:e.fetchedAt}; });
+  const out={}; Object.keys(eodCache).forEach(k=>{ const e=eodCache[k]; if(e&&e.rows&&e.rows.length) out[k]={rows:e.rows,updated:e.updated,fetchedAt:e.fetchedAt}; });
   try { localStorage.setItem(EOD_CACHE_KEY,JSON.stringify(out)); } catch(e){}
 }
-function eodSlotObj(kind,id){ return kind==='jrn' ? state.journal.find(x=>String(x.id)===id) : state.positions.find(x=>String(x.id)===id); }
 function eodRepaint(k){
   document.querySelectorAll('.cc-slot').forEach(n=>{
     if(n.dataset.sym!==k) return;
-    const o=eodSlotObj(n.dataset.kind,n.dataset.id);
-    if(o) n.innerHTML=eodInner(n.dataset.kind,o);
+    const p=state.positions.find(x=>String(x.id)===n.dataset.pid);
+    if(p) n.innerHTML=candleInner(p);
   });
 }
 async function loadEOD(sym){
@@ -1604,7 +1290,7 @@ async function loadEOD(sym){
     if(!r.ok) throw new Error('HTTP '+r.status);
     const j=await r.json();
     const rows=(j.r||[]).map(a=>({date:a[0],o:+a[1],h:+a[2],l:+a[3],c:+a[4],v:+a[5]||0}))
-      .filter(c=>c.date&&c.o>0&&c.h>0&&c.l>0&&c.c>0).slice(-EOD_KEEP);
+      .filter(c=>c.date&&c.o>0&&c.h>0&&c.l>0&&c.c>0).slice(-60);
     if(!rows.length) throw new Error('empty');
     e.rows=rows; e.updated=rows[rows.length-1].date; e.fetchedAt=Date.now(); e.missAt=0;
     eodPersist();
@@ -1615,83 +1301,44 @@ async function loadEOD(sym){
   e.fetching=false;
   eodRepaint(k);
 }
-function ensureEOD(o){
-  if(!o||!o.symbol||o.instrument==='option'||o.tradeType==='option') return;
-  const e=eodCache[eodKey(o.symbol)];
+function ensureEOD(p){
+  if(!p||!p.symbol||p.instrument==='option') return;
+  const e=eodCache[eodKey(p.symbol)];
   if(e&&(e.fetching||(e.fetchedAt&&Date.now()-e.fetchedAt<EOD_TTL)||(e.missAt&&Date.now()-e.missAt<EOD_TTL))) return;
-  loadEOD(o.symbol);
+  loadEOD(p.symbol);
 }
-const firstOnOrAfter=(rows,d)=>rows.findIndex(r=>r.date>=d);
-function lastOnOrBefore(rows,d){ for(let i=rows.length-1;i>=0;i--) if(rows[i].date<=d) return i; return -1; }
-
-// rows: candles to draw. o: {H,V,head,last,lines:[{v,color,tag}],entryDate,exitDate,lineNote}
-function eodChart(rows,o){
-  const W=340,H=o.H||152,L=8,R=43,T=16,B=16,V=o.V||24,G=4;
+function eodChartHTML(p,e){
+  const data=e.rows.slice(-45), W=340,H=152,L=8,R=43,T=8,B=16,V=24,G=4;
   const plotW=W-L-R, plotH=H-T-B-V-G, vTop=H-B-V;
-  const lines=(o.lines||[]).filter(l=>l.v>0);
-  let min=Math.min(...rows.map(c=>c.l),...lines.map(l=>l.v)), max=Math.max(...rows.map(c=>c.h),...lines.map(l=>l.v));
+  const entry=+p.entry||0, sl=+(p.currentSL||p.stopLoss)||0;
+  let min=Math.min(...data.map(c=>c.l),...[entry,sl].filter(v=>v>0)), max=Math.max(...data.map(c=>c.h),...[entry,sl].filter(v=>v>0));
   const pad=(max-min)*.04||1; min-=pad; max+=pad;
-  const range=max-min, y=v=>T+(max-v)/range*plotH, step=plotW/rows.length, bodyW=Math.max(3,Math.min(14,step*.6));
-  const vmax=Math.max(...rows.map(c=>c.v),1);
-  const ei=(o.entryDate&&o.entryDate>=rows[0].date)?firstOnOrAfter(rows,o.entryDate):-1;
-  const xi=(o.exitDate&&o.exitDate>=rows[0].date)?lastOnOrBefore(rows,o.exitDate):-1;
+  const range=max-min, y=v=>T+(max-v)/range*plotH, step=plotW/data.length, bodyW=Math.max(3,Math.min(9,step*.6));
+  const vmax=Math.max(...data.map(c=>c.v),1);
   const grid=[0,.5,1].map(f=>{const yy=T+plotH*f,v=max-range*f;return `<line x1="${L}" y1="${yy}" x2="${W-R+2}" y2="${yy}" stroke="var(--border2)" stroke-dasharray="3 4"/><text x="${W-2}" y="${yy+3}" text-anchor="end" font-size="8" fill="var(--text3)">${fmt(v,1)}</text>`}).join('');
-  const bands=[[ei,'var(--blue)','E'],[xi,'var(--orange)','X']].filter(m=>m[0]>=0).map(([i,color,ch],n,arr)=>{
-    const x=L+step*(i+.5), dx=(arr.length===2&&ei===xi)?(ch==='E'?-6:6):0;
-    return `<rect x="${x-step/2}" y="${T}" width="${step}" height="${H-B-T}" fill="${color}" opacity=".16"/><circle cx="${x+dx}" cy="8" r="5.5" fill="${color}"/><text x="${x+dx}" y="10.6" text-anchor="middle" font-size="7" font-weight="800" fill="#fff">${ch}</text>`;
-  }).join('');
-  const bars=rows.map((c,i)=>{
+  const bars=data.map((c,i)=>{
     const x=L+step*(i+.5), up=c.c>=c.o, color=up?'var(--green)':'var(--red)';
     const top=Math.min(y(c.o),y(c.c)), h=Math.max(1.5,Math.abs(y(c.c)-y(c.o))), vh=Math.max(1,c.v/vmax*V);
     return `<g><line x1="${x}" y1="${y(c.h)}" x2="${x}" y2="${y(c.l)}" stroke="${color}" stroke-width="1.2"/><rect x="${x-bodyW/2}" y="${top}" width="${bodyW}" height="${h}" fill="${color}"/><rect x="${x-bodyW/2}" y="${vTop+V-vh}" width="${bodyW}" height="${vh}" fill="${color}" opacity=".4"/></g>`;
   }).join('');
-  const lineSVG=lines.map(l=>`<line x1="${L}" y1="${y(l.v)}" x2="${W-R+2}" y2="${y(l.v)}" stroke="${l.color}" stroke-width="1" stroke-dasharray="5 3" opacity=".85"/><text x="${L+2}" y="${y(l.v)-2}" font-size="7" font-weight="700" fill="${l.color}">${l.tag} ${fmt(l.v,1)}</text>`).join('');
-  const labels=[rows[0],rows[Math.floor((rows.length-1)/2)],rows[rows.length-1]].filter((v,i,a)=>a.findIndex(x=>x.date===v.date)===i);
-  const xLabels=labels.map(c=>{const i=rows.indexOf(c),x=L+step*(i+.5);return `<text x="${x}" y="${H-4}" text-anchor="middle" font-size="8" fill="var(--text3)">${esc(c.date.slice(5))}</text>`}).join('');
-  const last=rows[rows.length-1], color=last.c>=last.o?'var(--green)':'var(--red)';
-  const notes=[ei>=0?'E = entry candle':(o.entryDate?'entry is before this view':''), xi>=0?'X = exit candle':''].filter(Boolean).join(' · ');
-  return `<div class="candle-wrap"><div class="candle-head"><span class="candle-label">${o.head}</span><span class="candle-last" style="color:${color}">${o.last}</span></div><svg class="candle-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily candlestick chart from NSE Bhavcopy">${grid}${bands}${bars}${lineSVG}${xLabels}</svg><div class="candle-disclaimer">NSE Bhavcopy daily OHLC + volume${notes?' · '+notes:''}${o.lineNote?' · '+o.lineNote:''}</div></div>`;
+  const lineAt=(v,color,tag)=>v>0?`<line x1="${L}" y1="${y(v)}" x2="${W-R+2}" y2="${y(v)}" stroke="${color}" stroke-width="1" stroke-dasharray="5 3" opacity=".85"/><text x="${L+2}" y="${y(v)-2}" font-size="7" font-weight="700" fill="${color}">${tag} ${fmt(v,1)}</text>`:'';
+  const lines=lineAt(entry,'var(--blue)','ENTRY')+lineAt(sl,'var(--red)','SL');
+  const labels=[data[0],data[Math.floor((data.length-1)/2)],data[data.length-1]].filter((v,i,a)=>a.findIndex(x=>x.date===v.date)===i);
+  const xLabels=labels.map(c=>{const i=data.indexOf(c),x=L+step*(i+.5);return `<text x="${x}" y="${H-4}" text-anchor="middle" font-size="8" fill="var(--text3)">${esc(c.date.slice(5))}</text>`}).join('');
+  const last=data[data.length-1], color=last.c>=last.o?'var(--green)':'var(--red)';
+  const asOf=fmtDate(e.updated,{day:'numeric',month:'short'});
+  return `<div class="candle-wrap"><div class="candle-head"><span class="candle-label">EOD candles · NSE</span><span class="candle-last" style="color:${color}">₹${fmt(p.cmp)}</span></div><svg class="candle-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily candlestick chart from NSE Bhavcopy for ${esc(p.symbol)}">${grid}${bars}${lines}${xLabels}</svg><div class="candle-disclaimer">Daily OHLC + volume from NSE Bhavcopy · last close ${esc(asOf)} · dashed: entry &amp; active SL</div></div>`;
 }
-function eodNote(msg){ return `<div class="candle-wrap"><div class="candle-disclaimer" style="margin:0">${msg}</div></div>`; }
-function eodInner(kind,o){
-  const opt=o.instrument==='option'||o.tradeType==='option';
-  const e=eodCache[eodKey(o.symbol)], ok=!!(e&&e.rows&&e.rows.length>=2);
-  const missed=!!(e&&e.missAt&&!e.fetching);
-  if(kind==='card'){
-    if(opt) return recordedChartHTML(o,'EOD candles are not available for options · built from your recorded CMP snapshots.');
-    if(ok) return eodChart(e.rows.slice(-10),{head:'EOD candles · last 10 sessions',last:'₹'+fmt(o.cmp),entryDate:o.entryDate,
-      lines:[{v:+o.entry,color:'var(--blue)',tag:'ENTRY'},{v:+(o.currentSL||o.stopLoss),color:'var(--red)',tag:'SL'}],lineNote:'dashed: entry &amp; active SL · tap card for 30 sessions'});
-    return recordedChartHTML(o,missed?`No EOD data found for ${esc(o.symbol)} (check the NSE symbol) · showing your recorded CMP snapshots.`:'Loading EOD candles… showing your recorded CMP snapshots meanwhile.');
-  }
-  if(opt) return eodNote('EOD candles are not available for options.');
-  if(!ok) return eodNote(missed?`No EOD data found for ${esc(o.symbol)} (check the NSE symbol).`:'Loading EOD candles…');
-  if(kind==='pos') return eodChart(e.rows.slice(-30),{H:230,V:36,head:'EOD candles · last 30 sessions',last:'₹'+fmt(o.cmp),entryDate:o.entryDate,
-    lines:[{v:+o.entry,color:'var(--blue)',tag:'ENTRY'},{v:+(o.currentSL||o.stopLoss),color:'var(--red)',tag:'SL'},{v:+o.target,color:'var(--purple)',tag:'TGT'}],lineNote:'dashed: entry, active SL &amp; target'});
-  // journal: window around the trade (entry → exit, with a few sessions either side), 30–60 sessions
-  const rows=e.rows, iX=lastOnOrBefore(rows,o.exitDate||'9999-12-31');
-  if(iX<0) return eodNote('This trade is older than the stored EOD history (about a year).');
-  const iE=(o.entryDate&&o.entryDate>=rows[0].date)?firstOnOrAfter(rows,o.entryDate):-1;
-  const end=Math.min(rows.length-1,iX+3);
-  let start=Math.max(0,iE>=0?Math.min(iE-3,end-29):end-29);
-  if(end-start+1>60) start=end-59;
-  return eodChart(rows.slice(start,end+1),{H:230,V:36,head:'EOD candles · around this trade',last:'Exit ₹'+fmt(o.exitPrice),entryDate:o.entryDate,exitDate:o.exitDate,
-    lines:[{v:+o.entryPrice,color:'var(--blue)',tag:'ENTRY'},{v:+o.stopLoss,color:'var(--red)',tag:'SL'},{v:+o.exitPrice,color:'var(--orange)',tag:'EXIT'}],lineNote:'dashed: entry, SL &amp; exit'});
+function candleInner(p){
+  const e=eodCache[eodKey(p.symbol)];
+  if(p.instrument==='option') return recordedChartHTML(p,'EOD candles are not available for options · built from your recorded CMP snapshots.');
+  if(e&&e.rows&&e.rows.length>=2) return eodChartHTML(p,e);
+  if(e&&e.missAt&&!e.fetching) return recordedChartHTML(p,`No EOD data found for ${esc(p.symbol)} (check the NSE symbol) · showing your recorded CMP snapshots.`);
+  return recordedChartHTML(p,'Loading EOD candles… showing your recorded CMP snapshots meanwhile.');
 }
-function eodSlot(kind,o){
-  setTimeout(()=>ensureEOD(o),0);
-  return `<div class="cc-slot" data-kind="${kind}" data-id="${esc(o.id)}" data-sym="${esc(eodKey(o.symbol))}">${eodInner(kind,o)}</div>`;
-}
-function candleChartSVG(p){ return eodSlot('card',p); }
-function openPositionChart(id){
-  const p=state.positions.find(x=>x.id===id); if(!p) return;
-  const sl=p.currentSL||p.stopLoss;
-  const cells=[['Avg Entry','₹'+fmt(p.entry)],['CMP','₹'+fmt(p.cmp)],['Qty',p.qty],['Held',daysBetween(p.entryDate,today())+' days'],
-    ['Active SL',sl?'₹'+fmt(sl):'—'],['Target',p.target?'₹'+fmt(p.target):'—']];
-  $('detail-title').textContent=`${p.symbol} — last 30 sessions`;
-  $('detail-body').innerHTML=`${eodSlot('pos',p)}
-    <div class="detail-grid">${cells.map(([l,v])=>`<div class="detail-cell"><div class="detail-label">${l}</div><div class="detail-value">${v}</div></div>`).join('')}</div>
-    <button class="btn btn-secondary" style="width:100%;margin-top:12px;padding:10px" onclick="closeModal('modal-detail');openEditModal(${p.id})">✎ Edit position</button>`;
-  openModal('modal-detail');
+function candleChartSVG(p){
+  setTimeout(()=>ensureEOD(p),0);
+  return `<div class="cc-slot" data-pid="${esc(p.id)}" data-sym="${esc(eodKey(p.symbol))}">${candleInner(p)}</div>`;
 }
 
 function cardHTML(p){
@@ -1747,9 +1394,8 @@ function cardHTML(p){
   const cslNote=(p.currentSL&&p.currentSL!==p.stopLoss)?`<span class="badge" style="background:rgba(124,58,237,0.08);border-color:rgba(124,58,237,0.25);color:var(--purple)">CSL ₹${fmt(p.currentSL)}</span>`:'';
 
   return `
-  <div class="card${cardClass}" style="${glow}" onclick="openPositionChart(${p.id})">
+  <div class="card${cardClass}" style="${glow}" onclick="openEditModal(${p.id})">
     <div class="card-actions">
-      <button class="btn-add" onclick="event.stopPropagation();openEditModal(${p.id})">✎ EDIT</button>
       <button class="btn-add" onclick="event.stopPropagation();openAddQtyModal(${p.id})">＋ ADD</button>
       <button class="btn-close-trade" onclick="event.stopPropagation();openCloseModal(${p.id})">CLOSE</button>
       <button class="btn-delete" onclick="event.stopPropagation();deletePosition(${p.id})">×</button>
@@ -1777,7 +1423,6 @@ function cardHTML(p){
       ${toPct!==null?`<span>→TGT: <b style="color:var(--purple)">${fmt(toPct,1)}%</b></span>`:''}
     </div>
     <div class="card-mobile-actions">
-      <button class="btn-add" onclick="event.stopPropagation();openEditModal(${p.id})">✎ EDIT</button>
       <button class="btn-add" onclick="event.stopPropagation();openAddQtyModal(${p.id})">＋ ADD</button>
       <button class="btn-close-trade" onclick="event.stopPropagation();openCloseModal(${p.id})">⬛ CLOSE</button>
       <button class="btn-delete" onclick="event.stopPropagation();deletePosition(${p.id})">×</button>
@@ -2053,7 +1698,6 @@ function openJournalDetail(id){
       <span style="font-size:12px;color:var(--text3)">Exit reason</span>
       <span class="reason-badge" style="background:${rc}1a;border-color:${rc}55;color:${rc}">${esc(j.reason)}</span>
     </div>
-    ${eodSlot('jrn',j)}
     ${journey}
     <div class="section-label" style="margin-top:4px">📝 Notes</div>
     <textarea class="form-textarea" id="jn-notes" placeholder="What did you see? What would you do differently?">${esc(j.notes||'')}</textarea>
