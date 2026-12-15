@@ -775,10 +775,15 @@ function normalizeState(){
   state.positions.forEach(p=>{ if(!p.instrument) p.instrument='equity'; if(!p.cmpHistory) p.cmpHistory=[]; });
 }
 function saveState(){
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-  catch(e){ showToast('sl','⚠️ Could not save','Browser storage is full or blocked. Take a ⬇ Backup now so you don\'t lose data.'); }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    pmScheduleSync();
+  }
+  catch(e){
+    showToast('sl','⚠️ Could not save','Browser storage is full or blocked. Take a ⬇ Backup now so you don\'t lose data.');
+  }
 }
-function loadState(){
+  function loadState(){
   try { const r=localStorage.getItem(STORAGE_KEY); if(r) state=JSON.parse(r); } catch(e){}
   normalizeState();
 }
@@ -812,6 +817,375 @@ function restoreData(event){
   };
   reader.readAsText(file);
 }
+
+
+/* ---------- Position Manager cloud sync ---------- */
+const PM_GIST_FILE = 'positions-manager.json';
+const PM_GIST_TOKEN = 'pm_gtok';
+const PM_GIST_ID = 'pm_gid';
+const PM_GIST_REV = 'pm_gist_revision';
+let pmToken = localStorage.getItem(PM_GIST_TOKEN) || '';
+let pmGistId = localStorage.getItem(PM_GIST_ID) || '';
+let pmRevision = localStorage.getItem(PM_GIST_REV) || '';
+let pmSyncTimer = null;
+let pmSyncBusy = false;
+let pmApplyingCloud = false;
+let pmLastSync = 0;
+
+function pmStatus(message, status='off') {
+  const el = $('pm-sync-status');
+  if (el) el.textContent = message;
+  const btn = $('pm-sync-toggle');
+  if (btn) {
+    btn.dataset.s = status;
+    btn.title = message;
+  }
+}
+
+async function pmApi(path, options={}) {
+  if (!pmToken) throw new Error('Enter your GitHub token first.');
+
+  const response = await fetch('https://api.github.com' + path, {
+    ...options,
+    headers: {
+      Authorization: 'Bearer ' + pmToken,
+      Accept: 'application/vnd.github+json',
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+
+  if (response.status === 401)
+    throw new Error('Token rejected. Check that it has the gist permission.');
+
+  if (response.status === 404)
+    throw new Error('404');
+
+  if (!response.ok)
+    throw new Error('GitHub error ' + response.status);
+
+  return response.json();
+}
+
+function pmPack() {
+  return {
+    app: 'position-manager',
+    version: 1,
+    revision: Date.now(),
+    updatedAt: new Date().toISOString(),
+    state: JSON.parse(JSON.stringify(state))
+  };
+}
+
+async function pmFindGist() {
+  for (let page=1; page<=3; page++) {
+    const list = await pmApi('/gists?per_page=100&page=' + page);
+    const found = list.find(g =>
+      g.files && g.files[PM_GIST_FILE]
+    );
+    if (found) return found.id;
+    if (list.length < 100) break;
+  }
+  return '';
+}
+
+async function pmGetCloud() {
+  const gist = await pmApi('/gists/' + encodeURIComponent(pmGistId));
+  const file = gist.files && gist.files[PM_GIST_FILE];
+
+  if (!file) throw new Error('Position Manager cloud file not found.');
+
+  let content = file.content;
+
+  if (file.truncated && file.raw_url) {
+    const response = await fetch(file.raw_url);
+    if (!response.ok) throw new Error('Could not download cloud data.');
+    content = await response.text();
+  }
+
+  const data = JSON.parse(content);
+
+  if (
+    data.app !== 'position-manager' ||
+    !data.state ||
+    !Array.isArray(data.state.positions) ||
+    !Array.isArray(data.state.journal)
+  ) {
+    throw new Error('Invalid Position Manager cloud backup.');
+  }
+
+  return data;
+}
+
+function pmApplyCloud(data) {
+  pmApplyingCloud = true;
+
+  try {
+    state = data.state;
+    normalizeState();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+    pmRevision = String(data.revision);
+    localStorage.setItem(PM_GIST_REV, pmRevision);
+
+    render();
+    pmLastSync = Date.now();
+
+    pmStatus(
+      '✓ Downloaded cloud data · ' +
+      new Date(data.updatedAt).toLocaleTimeString('en-IN', {
+        hour: 'numeric',
+        minute: '2-digit'
+      }),
+      'ok'
+    );
+  } finally {
+    pmApplyingCloud = false;
+  }
+}
+
+async function pmUpload() {
+  const payload = pmPack();
+
+  const response = await pmApi('/gists/' + encodeURIComponent(pmGistId), {
+    method: 'PATCH',
+    body: JSON.stringify({
+      files: {
+        [PM_GIST_FILE]: {
+          content: JSON.stringify(payload, null, 2)
+        }
+      }
+    })
+  });
+
+  pmRevision = String(payload.revision);
+  localStorage.setItem(PM_GIST_REV, pmRevision);
+  pmLastSync = Date.now();
+
+  pmStatus(
+    '✓ Synced ' +
+    new Date().toLocaleTimeString('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit'
+    }),
+    'ok'
+  );
+
+  return response;
+}
+
+async function pmCreateGist() {
+  const payload = pmPack();
+
+  const gist = await pmApi('/gists', {
+    method: 'POST',
+    body: JSON.stringify({
+      description: 'Position Manager cloud sync',
+      public: false,
+      files: {
+        [PM_GIST_FILE]: {
+          content: JSON.stringify(payload, null, 2)
+        }
+      }
+    })
+  });
+
+  pmGistId = gist.id;
+  pmRevision = String(payload.revision);
+
+  localStorage.setItem(PM_GIST_ID, pmGistId);
+  localStorage.setItem(PM_GIST_REV, pmRevision);
+
+  pmLastSync = Date.now();
+  pmStatus('✓ Connected. Private cloud backup created.', 'ok');
+}
+
+async function pmSync(pushToo=true) {
+  if (!pmToken || pmSyncBusy) return;
+
+  pmSyncBusy = true;
+  pmStatus('Syncing with GitHub…', 'busy');
+
+  try {
+    // Discover the existing Position Manager Gist automatically.
+    if (!pmGistId) {
+      pmGistId = await pmFindGist();
+
+      if (pmGistId) {
+        localStorage.setItem(PM_GIST_ID, pmGistId);
+      } else {
+        // First device: create the cloud backup from its local data.
+        await pmCreateGist();
+        return;
+      }
+    }
+
+    let cloud;
+
+    try {
+      cloud = await pmGetCloud();
+    } catch (error) {
+     if (error.message === '404') {
+  pmGistId = '';
+  pmRevision = '';
+  localStorage.removeItem(PM_GIST_ID);
+  localStorage.removeItem(PM_GIST_REV);
+
+  pmGistId = await pmFindGist();
+
+  if (pmGistId) {
+    localStorage.setItem(PM_GIST_ID, pmGistId);
+    return await pmSync(pushToo);
+  }
+
+  await pmCreateGist();
+  return;
+}
+      throw error;
+    }
+
+    // New device: cloud data takes priority over its local data.
+    if (!pmRevision) {
+      if (confirm(
+        'An existing Position Manager cloud backup was found.\n\n' +
+        'It contains ' + cloud.state.positions.length +
+        ' positions and ' + cloud.state.journal.length +
+        ' journal entries.\n\n' +
+        'Download this cloud backup and replace this device’s local data?'
+      )) {
+        pmApplyCloud(cloud);
+      } else {
+        pmStatus('Not synced. Existing cloud data was left untouched.', 'off');
+      }
+      return;
+    }
+
+    // Another device has uploaded newer data.
+    if (String(cloud.revision) !== pmRevision) {
+      if (pushToo) {
+        pmStatus(
+          '⚠ Cloud has newer changes. Use Sync Now after reviewing or Pulling cloud data.',
+          'err'
+        );
+        return;
+      }
+
+      // Background check: pull newer cloud data if no local upload is pending.
+      if (pmSyncTimer) return;
+
+      pmApplyCloud(cloud);
+      return;
+    }
+
+    // Same revision: safe to upload local changes if requested.
+    if (pushToo) await pmUpload();
+    else pmStatus('✓ Connected · Cloud is up to date.', 'ok');
+
+  } catch (error) {
+    pmStatus(
+      error.message === 'Failed to fetch'
+        ? 'Offline. Sync will retry when connected.'
+        : error.message,
+      'err'
+    );
+  } finally {
+    pmSyncBusy = false;
+  }
+}
+
+function pmScheduleSync() {
+  if (pmApplyingCloud || !pmToken) return;
+
+  clearTimeout(pmSyncTimer);
+  pmStatus('Saving changes…', 'busy');
+
+  pmSyncTimer = setTimeout(() => {
+    pmSyncTimer = null;
+    pmSync(true);
+  }, 2500);
+}
+
+function pmConnect() {
+  const input = $('pm-sync-token');
+  const token = input.value.trim();
+
+  if (!token) {
+    pmStatus('Paste your GitHub token first.', 'err');
+    return;
+  }
+
+  pmToken = token;
+  localStorage.setItem(PM_GIST_TOKEN, pmToken);
+  input.value = '';
+
+  // Always discover the Gist automatically on a new device.
+  pmGistId = '';
+  pmRevision = '';
+  localStorage.removeItem(PM_GIST_ID);
+  localStorage.removeItem(PM_GIST_REV);
+
+  pmSync(true);
+}
+
+function pmDisconnect() {
+  if (!confirm(
+    'Disconnect GitHub sync on this device?\n\n' +
+    'Your cloud backup will NOT be deleted.'
+  )) return;
+
+  clearTimeout(pmSyncTimer);
+
+  pmToken = '';
+  pmGistId = '';
+  pmRevision = '';
+
+  localStorage.removeItem(PM_GIST_TOKEN);
+  localStorage.removeItem(PM_GIST_ID);
+  localStorage.removeItem(PM_GIST_REV);
+
+  pmStatus('Disconnected. Cloud backup is preserved.', 'off');
+}
+
+function pmInitSync() {
+  $('pm-sync-toggle').addEventListener('click', () => {
+    const panel = $('pm-sync-panel');
+    panel.style.display =
+      panel.style.display === 'none' ? 'block' : 'none';
+
+    if (pmToken) {
+      $('pm-sync-token').placeholder = 'GitHub connected · Enter token to reconnect';
+    }
+  });
+
+  $('pm-sync-connect').addEventListener('click', pmConnect);
+
+  $('pm-sync-now').addEventListener('click', () => {
+    if (!pmToken) {
+      pmStatus('Connect GitHub first.', 'err');
+      return;
+    }
+    pmSync(true);
+  });
+
+  $('pm-sync-disconnect').addEventListener('click', pmDisconnect);
+
+  if (pmToken) {
+    $('pm-sync-token').placeholder = 'GitHub connected · Enter token to reconnect';
+    pmStatus('Checking GitHub connection…', 'busy');
+    pmSync(false);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && pmToken &&
+        !pmSyncTimer && Date.now() - pmLastSync > 30000) {
+      pmSync(false);
+    }
+  });
+}
+
+// End Position Manager cloud sync
+
+  
 // Weekly silent fallback: if it's been 7+ days since a backup, download once.
 function maybeAutoBackup(){
   try {
@@ -2477,6 +2851,7 @@ backupNudgeDismiss=loadSmall('pm-backup-nudge',backupNudgeDismiss);
 weekDigestDismiss=loadSmall('pm-week-digest',weekDigestDismiss);
 requestNotifPermission();
 render();
+pmInitSync();
 maybeAutoBackup();
 // Ask the browser not to evict our data under storage pressure
 try { if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); } catch(e){}
