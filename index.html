@@ -144,6 +144,48 @@
   .metric-sub { font-size:10px; color:var(--text3); margin-top:5px; font-weight:500; }
   .metric-split { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 
+
+  .app > .metrics { display:none; }
+
+  /* Portfolio dashboard */
+  .dash-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:4px 0 14px;flex-wrap:wrap}
+  .dash-eyebrow{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--green);font-weight:800;margin-bottom:4px}
+  .dash-title{font-size:19px;font-weight:800;letter-spacing:-.5px}
+  .dash-note{font-size:10px;color:var(--text3);margin-top:4px}
+  .dash-kpis{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+  .dash-kpi{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:13px 14px;box-shadow:var(--shadow);min-width:0}
+  .dash-kpi-label{font-size:9px;letter-spacing:.11em;text-transform:uppercase;color:var(--text3);font-weight:700;margin-bottom:7px}
+  .dash-kpi-value{font-size:18px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .dash-kpi-sub{font-size:9px;color:var(--text3);margin-top:5px}
+  .dash-panels{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:12px;margin-bottom:18px}
+  .dash-panel{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:14px 16px;box-shadow:var(--shadow);min-width:0}
+  .dash-panel-title{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:var(--text3);margin-bottom:12px}
+  .dash-table{width:100%;border-collapse:collapse;font-size:10px}
+  .dash-table th{text-align:left;color:var(--text3);font-size:8px;letter-spacing:.08em;text-transform:uppercase;padding:0 7px 8px;font-weight:700}
+  .dash-table td{padding:8px 7px;border-top:1px solid var(--border);font-weight:600;white-space:nowrap}
+  .dash-table td:last-child,.dash-table th:last-child{text-align:right}
+  .dash-symbol{font-weight:800;color:var(--text)}
+  .dash-weight{display:flex;align-items:center;gap:7px;min-width:76px}
+  .dash-weight-track{height:5px;background:var(--surface2);border-radius:8px;overflow:hidden;flex:1;min-width:25px}
+  .dash-weight-fill{height:100%;border-radius:8px;background:var(--blue)}
+  .dash-contrib{display:flex;align-items:center;gap:9px;margin:10px 0}
+  .dash-contrib-name{width:82px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;font-weight:700}
+  .dash-contrib-track{height:7px;background:var(--surface2);border-radius:8px;overflow:hidden;flex:1}
+  .dash-contrib-fill{height:100%;border-radius:8px}
+  .dash-contrib-val{width:65px;text-align:right;font-size:9px;font-weight:700;font-variant-numeric:tabular-nums}
+  .dash-section{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:20px 0 12px;flex-wrap:wrap}
+  .dash-section-title{font-size:12px;font-weight:800;letter-spacing:.02em}
+  .dash-section-sub{font-size:9px;color:var(--text3);margin-top:3px}
+  .candle-wrap{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 9px 5px;margin:10px 0 12px;}
+  .candle-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+  .candle-label{font-size:8px;color:var(--text3);font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+  .candle-last{font-size:10px;font-weight:800;font-variant-numeric:tabular-nums}
+  .candle-svg{display:block;width:100%;height:auto;overflow:visible}
+  .candle-disclaimer{font-size:8px;color:var(--text3);margin-top:3px;line-height:1.4}
+  @media(max-width:1100px){.dash-kpis{grid-template-columns:repeat(3,minmax(130px,1fr))}}
+  @media(max-width:760px){.dash-panels{grid-template-columns:1fr}.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-kpi-value{font-size:16px}.dash-panel{padding:12px}.dash-table{font-size:9px}}
+  @media(max-width:420px){.dash-kpi{padding:10px}.dash-kpi-value{font-size:14px}.dash-table th,.dash-table td{padding-left:4px;padding-right:4px}}
+
   .tabs { display:flex; gap:3px; margin-bottom:20px; background:var(--card); border:1px solid var(--border); border-radius:11px; padding:4px; width:fit-content; box-shadow:var(--shadow); }
   .tab-btn { background:transparent; border:1px solid transparent; border-radius:8px; padding:7px 18px; color:var(--text3); font-size:13px; font-weight:600; cursor:pointer; transition:all .15s; font-family:'Montserrat',sans-serif; white-space:nowrap; }
   .tab-btn.active { background:var(--text); border-color:var(--text); color:var(--card); }
@@ -406,7 +448,7 @@
   <div class="metrics" id="metricsBar"></div>
 
   <div class="tabs">
-    <button class="tab-btn active" id="tab-positions" onclick="switchTab('positions')">📈 Active (<span id="tab-pos-count">0</span>)</button>
+    <button class="tab-btn active" id="tab-positions" onclick="switchTab('positions')">📊 Dashboard (<span id="tab-pos-count">0</span>)</button>
     <button class="tab-btn" id="tab-journal" onclick="switchTab('journal')">📒 Journal (<span id="tab-jnl-count">0</span>)</button>
   </div>
 
@@ -1129,56 +1171,216 @@ function render(){ renderMetrics(); renderTabCounts(); if(currentTab==='position
 // ══════════════════════════════════════════
 function renderPositions(){
   const el=$('content-positions'), t=today();
-
   const lastBackup=getLastBackupDate();
   const daysSince=lastBackup?daysBetween(lastBackup,t):null;
   const stale=daysSince===null||daysSince>=7;
   const showBackup=stale&&!isWeekend(t)&&backupNudgeDismiss.date!==t;
   const backupText=lastBackup?`It's been <b>${daysSince} day${daysSince!==1?'s':''}</b> since your last backup.`:`You haven't taken a backup yet.`;
-  const backupHTML=showBackup?`<div class="backup-nudge">
-      <div class="backup-nudge-text">🗄️ ${backupText} Your data only lives in this browser — a cleared cache or new phone loses it.</div>
-      <div class="backup-nudge-actions"><button class="backup-nudge-btn" onclick="backupData()">⬇ Backup now</button><button class="backup-nudge-dismiss" onclick="dismissBackupNudge()">Not now</button></div>
-    </div>`:'';
-
+  const backupHTML=showBackup?`<div class="backup-nudge"><div class="backup-nudge-text">🗄️ ${backupText} Your data only lives in this browser — a cleared cache or new phone loses it.</div><div class="backup-nudge-actions"><button class="backup-nudge-btn" onclick="backupData()">⬇ Backup now</button><button class="backup-nudge-dismiss" onclick="dismissBackupNudge()">Not now</button></div></div>`:'';
   const streak=currentLossStreak();
   const suppressed=lossNudge.date===t&&lossNudge.dismissedAt>=streak;
-  const nudgeHTML=(streak>=3&&!suppressed)?`<div class="loss-nudge">
-      <div class="loss-nudge-text">❄️ <b>${streak} losses in a row.</b> You've said this is your cue to sit out and wait for a clean setup — not force the next trade.</div>
-      <button class="loss-nudge-dismiss" onclick="dismissLossNudge(${streak})">Got it</button></div>`:'';
-
-  const digest=computeWeeklyDigest();
-  let digestHTML='';
+  const nudgeHTML=(streak>=3&&!suppressed)?`<div class="loss-nudge"><div class="loss-nudge-text">❄️ <b>${streak} losses in a row.</b> You've said this is your cue to sit out and wait for a clean setup — not force the next trade.</div><button class="loss-nudge-dismiss" onclick="dismissLossNudge(${streak})">Got it</button></div>`:'';
+  const digest=computeWeeklyDigest(); let digestHTML='';
   if(digest&&weekDigestDismiss.week!==getISOWeekKey(new Date())){
-    const f=s=>fmtDate(s,{day:'2-digit',month:'short'});
-    const dc=digest.totalPnl>=0?'var(--green)':'var(--red)';
-    digestHTML=`<div class="week-digest">
-      <div class="week-digest-head"><div class="week-digest-title">📅 Last week — ${f(digest.from)} to ${f(digest.to)}</div><button class="week-digest-dismiss" onclick="dismissWeekDigest()">Got it</button></div>
-      <div class="week-digest-stats"><span>${digest.count} trade${digest.count!==1?'s':''}</span><span>${fmt(digest.winRate,0)}% win rate</span><span style="color:${dc}">${sign(digest.totalPnl)}${fmtC(digest.totalPnl)}</span><span>avg hold ${digest.avgHold.toFixed(1)}d</span></div>
-      <div class="week-digest-detail">Best: ${esc(digest.best.symbol)} ${sign(digest.best.pnl)}${fmtC(digest.best.pnl)} &nbsp;·&nbsp; Worst: ${esc(digest.worst.symbol)} ${sign(digest.worst.pnl)}${fmtC(digest.worst.pnl)}</div></div>`;
+    const f=s=>fmtDate(s,{day:'2-digit',month:'short'}), dc=digest.totalPnl>=0?'var(--green)':'var(--red)';
+    digestHTML=`<div class="week-digest"><div class="week-digest-head"><div class="week-digest-title">📅 Last week — ${f(digest.from)} to ${f(digest.to)}</div><button class="week-digest-dismiss" onclick="dismissWeekDigest()">Got it</button></div><div class="week-digest-stats"><span>${digest.count} trade${digest.count!==1?'s':''}</span><span>${fmt(digest.winRate,0)}% win rate</span><span style="color:${dc}">${sign(digest.totalPnl)}${fmtC(digest.totalPnl)}</span><span>avg hold ${digest.avgHold.toFixed(1)}d</span></div><div class="week-digest-detail">Best: ${esc(digest.best.symbol)} ${sign(digest.best.pnl)}${fmtC(digest.best.pnl)} &nbsp;·&nbsp; Worst: ${esc(digest.worst.symbol)} ${sign(digest.worst.pnl)}${fmtC(digest.worst.pnl)}</div></div>`;
   }
   const top=digestHTML+backupHTML+nudgeHTML;
-
-  if(!state.positions.length){
-    el.innerHTML=top+`<div class="empty"><div class="empty-icon">📊</div><div class="empty-text">No active positions — click ＋ to add one</div></div>`;
+  const m=calcMetrics(), n=state.positions.length;
+  if(!n){
+    el.innerHTML=top+`<div class="dash-head"><div><div class="dash-eyebrow">Portfolio overview</div><div class="dash-title">Your trading dashboard</div><div class="dash-note">Your open positions and portfolio analytics will appear here.</div></div></div><div class="empty"><div class="empty-icon">📊</div><div class="empty-text">No active positions — click ＋ to add one</div></div>`;
     return;
   }
-  const pcts=state.positions.map(p=>(p.cmp-p.entry)/p.entry*100);
-  const maxGain=Math.max(0.1,...pcts.filter(x=>x>0)), maxLoss=Math.max(0.1,...pcts.filter(x=>x<0).map(Math.abs));
-  const hm=state.positions.map((p,i)=>{
-    const pct=pcts[i];
-    const inten=pct>=0?Math.min(pct/maxGain,1):Math.min(Math.abs(pct)/maxLoss,1);
-    const bg=pct>=0?`rgba(34,197,94,${0.1+inten*0.3})`:`rgba(239,68,68,${0.1+inten*0.32})`;
-    const bd=pct>=0?`rgba(34,197,94,${0.22+inten*0.45})`:`rgba(239,68,68,${0.22+inten*0.48})`;
-    return `<div class="hm-cell" style="background:${bg};border:1px solid ${bd}" onclick="openEditModal(${p.id})">
-      <div class="hm-sym">${esc(p.symbol)}</div>
-      <div class="hm-pct" style="color:${pct>=0?'var(--green)':'var(--red)'}">${sign(pct)}${fmt(pct,2)}%</div></div>`;
+  const pnlPct=m.invested>0?m.totalPnL/m.invested*100:0;
+  const capitalReturn=state.capital>0?m.totalPnL/state.capital*100:0;
+  const pnlColor=m.totalPnL>=0?'var(--green)':'var(--red)';
+  const kpi=(label,value,sub,color)=>`<div class="dash-kpi"><div class="dash-kpi-label">${label}</div><div class="dash-kpi-value" style="${color?`color:${color}`:''}">${value}</div><div class="dash-kpi-sub">${sub||'&nbsp;'}</div></div>`;
+  const kpis=`<div class="dash-kpis">
+    ${kpi('Invested capital',fmtC(m.invested),`${fmt(m.pctInv,1)}% of available capital`)}
+    ${kpi('Current value',fmtC(m.currentVal),`${n} open position${n!==1?'s':''}`)}
+    ${kpi('Unrealised P&L',`${sign(m.totalPnL)}${fmtC(m.totalPnL)}`,`${sign(pnlPct)}${fmt(pnlPct,2)}% on invested`,pnlColor)}
+    ${kpi('Return on capital',`${sign(capitalReturn)}${fmt(capitalReturn,2)}%`,'Open P&L ÷ total capital',pnlColor)}
+    ${kpi('Capital at risk',fmtC(m.totalRisk),`${fmt(m.openRisk,2)}% of total capital`,m.openRisk>3?'var(--orange)':'var(--text)')}
+    ${kpi('Free capital',fmtC(m.freeCapital),`${fmt(m.freePct,1)}% undeployed`,m.freeCapital>=0?'var(--blue)':'var(--red)')}
+  </div>`;
+  const rows=state.positions.map(p=>{
+    const inv=p.entry*p.qty, value=p.cmp*p.qty, pp=value-inv, weight=m.invested>0?inv/m.invested*100:0;
+    return `<tr><td><span class="dash-symbol">${esc(p.symbol)}</span></td><td>${fmtC(inv)}</td><td>${fmtC(value)}</td><td style="color:${pp>=0?'var(--green)':'var(--red)'}">${sign(pp)}${fmtC(pp)}</td><td><div class="dash-weight"><div class="dash-weight-track"><div class="dash-weight-fill" style="width:${Math.min(100,weight)}%"></div></div><span>${fmt(weight,1)}%</span></div></td></tr>`;
   }).join('');
-
+  const contributions=state.positions.map(p=>({symbol:p.symbol,pnl:(p.cmp-p.entry)*p.qty})).sort((a,b)=>Math.abs(b.pnl)-Math.abs(a.pnl));
+  const maxContrib=Math.max(1,...contributions.map(x=>Math.abs(x.pnl)));
+  const contribHTML=contributions.map(x=>`<div class="dash-contrib"><div class="dash-contrib-name">${esc(x.symbol)}</div><div class="dash-contrib-track"><div class="dash-contrib-fill" style="width:${Math.max(2,Math.abs(x.pnl)/maxContrib*100)}%;background:${x.pnl>=0?'var(--green)':'var(--red)'}"></div></div><div class="dash-contrib-val" style="color:${x.pnl>=0?'var(--green)':'var(--red)'}">${sign(x.pnl)}${fmtC(x.pnl)}</div></div>`).join('');
   const sorts=[['default','Default'],['pnlPct','P&L %'],['pnlAbs','P&L ₹'],['oldest','Oldest'],['newest','Newest'],['risk','Risk ₹'],['sym','A–Z']];
   const sortBar=`<div class="sort-bar"><span class="sort-label">Sort:</span>${sorts.map(([k,l])=>`<button class="sort-btn${sortBy===k?' active':''}" onclick="setSort('${k}')">${l}</button>`).join('')}</div>`;
-
-  el.innerHTML=top+`<div class="heatmap-wrap"><div class="heatmap-title">📊 Portfolio Heatmap</div><div class="heatmap-grid">${hm}</div></div>
+  el.innerHTML=top+`<div class="dash-head"><div><div class="dash-eyebrow">NSE portfolio · live position tracker</div><div class="dash-title">Portfolio overview</div><div class="dash-note">A consolidated view of exposure, performance and open trade risk.</div></div><div class="dash-note">Prices last updated using your CMP entries</div></div>${kpis}
+    <div class="dash-panels"><div class="dash-panel"><div class="dash-panel-title">Position allocation & performance</div><div style="overflow-x:auto"><table class="dash-table"><thead><tr><th>Symbol</th><th>Invested</th><th>Value</th><th>Open P&L</th><th>Weight</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    <div class="dash-panel"><div class="dash-panel-title">P&L contribution by position</div>${contribHTML}</div></div>
+    <div class="dash-section"><div><div class="dash-section-title">Open positions</div><div class="dash-section-sub">Daily EOD candles from NSE Bhavcopy · tap a card for 30 sessions</div></div><div class="dash-note">${n} position${n!==1?'s':''}</div></div>
     ${sortBar}<div class="grid">${sortedPositions().map(cardHTML).join('')}</div>`;
+}
+
+// Builds daily candles from the app's own CMP snapshots. These are not exchange OHLC candles.
+function recordedCMPCandles(p){
+  const history=Array.isArray(p.cmpHistory)?p.cmpHistory:[];
+  const grouped={};
+  history.forEach((h,i)=>{
+    if(!h||!h.date||!(+h.price>0)) return;
+    (grouped[h.date]||(grouped[h.date]=[])).push({price:+h.price,index:i,buy:!!h.buy});
+  });
+  const dates=Object.keys(grouped).sort();
+  let prev=+p.entry||+p.cmp||0, candles=[];
+  dates.forEach(date=>{
+    const points=grouped[date].sort((a,b)=>a.index-b.index);
+    const prices=points.map(x=>x.price);
+    const open=prev||prices[0], close=prices[prices.length-1];
+    candles.push({date,open,high:Math.max(open,...prices),low:Math.min(open,...prices),close});
+    prev=close;
+  });
+  if(!candles.length){
+    const open=+p.entry||+p.cmp, close=+p.cmp||open;
+    candles=[{date:p.entryDate||today(),open,high:Math.max(open,close),low:Math.min(open,close),close}];
+  } else if(candles[candles.length-1].close!==+p.cmp){
+    const last=candles[candles.length-1], close=+p.cmp;
+    candles.push({date:today(),open:last.close,high:Math.max(last.close,close),low:Math.min(last.close,close),close});
+  }
+  return candles.slice(-24);
+}
+function recordedChartHTML(p,note){
+  const data=recordedCMPCandles(p), W=340,H=116,L=8,R=43,T=8,B=20, plotW=W-L-R, plotH=H-T-B;
+  const vals=data.flatMap(c=>[c.high,c.low]).filter(Number.isFinite);
+  let min=Math.min(...vals),max=Math.max(...vals); if(!(max>min)){const pad=Math.max(1,max*.01);min-=pad;max+=pad;}
+  const range=max-min, y=v=>T+(max-v)/range*plotH, step=plotW/data.length, bodyW=Math.max(4,Math.min(11,step*.52));
+  const grid=[0,.5,1].map(f=>{const yy=T+plotH*f,v=max-range*f;return `<line x1="${L}" y1="${yy}" x2="${W-R+2}" y2="${yy}" stroke="var(--border2)" stroke-dasharray="3 4"/><text x="${W-2}" y="${yy+3}" text-anchor="end" font-size="8" fill="var(--text3)">${fmt(v,1)}</text>`}).join('');
+  const bars=data.map((c,i)=>{
+    const x=L+step*(i+.5), up=c.close>=c.open, color=up?'var(--green)':'var(--red)';
+    const yo=y(c.open), yc=y(c.close), top=Math.min(yo,yc), height=Math.max(2,Math.abs(yc-yo));
+    return `<g><line x1="${x}" y1="${y(c.high)}" x2="${x}" y2="${y(c.low)}" stroke="${color}" stroke-width="1.5"/><rect x="${x-bodyW/2}" y="${top}" width="${bodyW}" height="${height}" rx="1" fill="${color}" stroke="${color}"/></g>`;
+  }).join('');
+  const labels=[data[0],data[Math.floor((data.length-1)/2)],data[data.length-1]].filter((v,i,a)=>a.findIndex(x=>x.date===v.date)===i);
+  const xLabels=labels.map(c=>{const i=data.indexOf(c),x=L+step*(i+.5);return `<text x="${x}" y="${H-4}" text-anchor="middle" font-size="8" fill="var(--text3)">${esc(c.date.slice(5))}</text>`}).join('');
+  const last=data[data.length-1], color=last.close>=last.open?'var(--green)':'var(--red)';
+  return `<div class="candle-wrap"><div class="candle-head"><span class="candle-label">Recorded CMP candles</span><span class="candle-last" style="color:${color}">₹${fmt(p.cmp)}</span></div><svg class="candle-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Candlestick-style chart from recorded CMP snapshots">${grid}${bars}${xLabels}</svg><div class="candle-disclaimer">${note}</div></div>`;
+}
+
+/* ===== Real EOD candles (NSE Bhavcopy, from the scanner's site/charts/<SYMBOL>.json) ===== */
+const EOD_BASE_DEFAULT='https://aayush-sarvaiya.github.io/eod-scanner/charts/';
+const EOD_TTL=3*3600*1000;      // re-check at most every 3h (new EOD lands after the evening scan)
+const EOD_CACHE_KEY='pm-eod-cache-v2', EOD_KEEP=260, EOD_PERSIST_SYMS=25;
+function eodBase(){ try { const u=localStorage.getItem('pm-eod-url'); return (u||EOD_BASE_DEFAULT).replace(/\/?$/,'/'); } catch(e){ return EOD_BASE_DEFAULT; } }
+function eodKey(sym){ return String(sym||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'_'); }  // same rule as scanner.py's charts/ filenames
+let eodCache={};
+try { eodCache=JSON.parse(localStorage.getItem(EOD_CACHE_KEY)||'{}')||{}; } catch(e){ eodCache={}; }
+function eodPersist(){
+  const keys=Object.keys(eodCache).filter(k=>eodCache[k]&&eodCache[k].rows&&eodCache[k].rows.length)
+    .sort((a,b)=>(eodCache[b].fetchedAt||0)-(eodCache[a].fetchedAt||0)).slice(0,EOD_PERSIST_SYMS);
+  const out={}; keys.forEach(k=>{ const e=eodCache[k]; out[k]={rows:e.rows,updated:e.updated,fetchedAt:e.fetchedAt}; });
+  try { localStorage.setItem(EOD_CACHE_KEY,JSON.stringify(out)); } catch(e){}
+}
+function eodSlotObj(kind,id){ return kind==='jrn' ? state.journal.find(x=>String(x.id)===id) : state.positions.find(x=>String(x.id)===id); }
+function eodRepaint(k){
+  document.querySelectorAll('.cc-slot').forEach(n=>{
+    if(n.dataset.sym!==k) return;
+    const o=eodSlotObj(n.dataset.kind,n.dataset.id);
+    if(o) n.innerHTML=eodInner(n.dataset.kind,o);
+  });
+}
+async function loadEOD(sym){
+  const k=eodKey(sym); if(!k) return;
+  const e=eodCache[k]||(eodCache[k]={});
+  e.fetching=true;
+  try {
+    const r=await fetch(eodBase()+encodeURIComponent(k)+'.json',{cache:'no-cache'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const j=await r.json();
+    const rows=(j.r||[]).map(a=>({date:a[0],o:+a[1],h:+a[2],l:+a[3],c:+a[4],v:+a[5]||0}))
+      .filter(c=>c.date&&c.o>0&&c.h>0&&c.l>0&&c.c>0).slice(-EOD_KEEP);
+    if(!rows.length) throw new Error('empty');
+    e.rows=rows; e.updated=rows[rows.length-1].date; e.fetchedAt=Date.now(); e.missAt=0;
+    eodPersist();
+  } catch(err){
+    if(!(e.rows&&e.rows.length)) e.missAt=Date.now();   // keep showing cached rows if offline
+    else e.fetchedAt=Date.now()-EOD_TTL+60000;          // retry in ~1 min
+  }
+  e.fetching=false;
+  eodRepaint(k);
+}
+function ensureEOD(o){
+  if(!o||!o.symbol||o.instrument==='option'||o.tradeType==='option') return;
+  const e=eodCache[eodKey(o.symbol)];
+  if(e&&(e.fetching||(e.fetchedAt&&Date.now()-e.fetchedAt<EOD_TTL)||(e.missAt&&Date.now()-e.missAt<EOD_TTL))) return;
+  loadEOD(o.symbol);
+}
+const firstOnOrAfter=(rows,d)=>rows.findIndex(r=>r.date>=d);
+function lastOnOrBefore(rows,d){ for(let i=rows.length-1;i>=0;i--) if(rows[i].date<=d) return i; return -1; }
+
+// rows: candles to draw. o: {H,V,head,last,lines:[{v,color,tag}],entryDate,exitDate,lineNote}
+function eodChart(rows,o){
+  const W=340,H=o.H||152,L=8,R=43,T=16,B=16,V=o.V||24,G=4;
+  const plotW=W-L-R, plotH=H-T-B-V-G, vTop=H-B-V;
+  const lines=(o.lines||[]).filter(l=>l.v>0);
+  let min=Math.min(...rows.map(c=>c.l),...lines.map(l=>l.v)), max=Math.max(...rows.map(c=>c.h),...lines.map(l=>l.v));
+  const pad=(max-min)*.04||1; min-=pad; max+=pad;
+  const range=max-min, y=v=>T+(max-v)/range*plotH, step=plotW/rows.length, bodyW=Math.max(3,Math.min(14,step*.6));
+  const vmax=Math.max(...rows.map(c=>c.v),1);
+  const ei=(o.entryDate&&o.entryDate>=rows[0].date)?firstOnOrAfter(rows,o.entryDate):-1;
+  const xi=(o.exitDate&&o.exitDate>=rows[0].date)?lastOnOrBefore(rows,o.exitDate):-1;
+  const grid=[0,.5,1].map(f=>{const yy=T+plotH*f,v=max-range*f;return `<line x1="${L}" y1="${yy}" x2="${W-R+2}" y2="${yy}" stroke="var(--border2)" stroke-dasharray="3 4"/><text x="${W-2}" y="${yy+3}" text-anchor="end" font-size="8" fill="var(--text3)">${fmt(v,1)}</text>`}).join('');
+  const bands=[[ei,'var(--blue)','E'],[xi,'var(--orange)','X']].filter(m=>m[0]>=0).map(([i,color,ch],n,arr)=>{
+    const x=L+step*(i+.5), dx=(arr.length===2&&ei===xi)?(ch==='E'?-6:6):0;
+    return `<rect x="${x-step/2}" y="${T}" width="${step}" height="${H-B-T}" fill="${color}" opacity=".16"/><circle cx="${x+dx}" cy="8" r="5.5" fill="${color}"/><text x="${x+dx}" y="10.6" text-anchor="middle" font-size="7" font-weight="800" fill="#fff">${ch}</text>`;
+  }).join('');
+  const bars=rows.map((c,i)=>{
+    const x=L+step*(i+.5), up=c.c>=c.o, color=up?'var(--green)':'var(--red)';
+    const top=Math.min(y(c.o),y(c.c)), h=Math.max(1.5,Math.abs(y(c.c)-y(c.o))), vh=Math.max(1,c.v/vmax*V);
+    return `<g><line x1="${x}" y1="${y(c.h)}" x2="${x}" y2="${y(c.l)}" stroke="${color}" stroke-width="1.2"/><rect x="${x-bodyW/2}" y="${top}" width="${bodyW}" height="${h}" fill="${color}"/><rect x="${x-bodyW/2}" y="${vTop+V-vh}" width="${bodyW}" height="${vh}" fill="${color}" opacity=".4"/></g>`;
+  }).join('');
+  const lineSVG=lines.map(l=>`<line x1="${L}" y1="${y(l.v)}" x2="${W-R+2}" y2="${y(l.v)}" stroke="${l.color}" stroke-width="1" stroke-dasharray="5 3" opacity=".85"/><text x="${L+2}" y="${y(l.v)-2}" font-size="7" font-weight="700" fill="${l.color}">${l.tag} ${fmt(l.v,1)}</text>`).join('');
+  const labels=[rows[0],rows[Math.floor((rows.length-1)/2)],rows[rows.length-1]].filter((v,i,a)=>a.findIndex(x=>x.date===v.date)===i);
+  const xLabels=labels.map(c=>{const i=rows.indexOf(c),x=L+step*(i+.5);return `<text x="${x}" y="${H-4}" text-anchor="middle" font-size="8" fill="var(--text3)">${esc(c.date.slice(5))}</text>`}).join('');
+  const last=rows[rows.length-1], color=last.c>=last.o?'var(--green)':'var(--red)';
+  const notes=[ei>=0?'E = entry candle':(o.entryDate?'entry is before this view':''), xi>=0?'X = exit candle':''].filter(Boolean).join(' · ');
+  return `<div class="candle-wrap"><div class="candle-head"><span class="candle-label">${o.head}</span><span class="candle-last" style="color:${color}">${o.last}</span></div><svg class="candle-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily candlestick chart from NSE Bhavcopy">${grid}${bands}${bars}${lineSVG}${xLabels}</svg><div class="candle-disclaimer">NSE Bhavcopy daily OHLC + volume${notes?' · '+notes:''}${o.lineNote?' · '+o.lineNote:''}</div></div>`;
+}
+function eodNote(msg){ return `<div class="candle-wrap"><div class="candle-disclaimer" style="margin:0">${msg}</div></div>`; }
+function eodInner(kind,o){
+  const opt=o.instrument==='option'||o.tradeType==='option';
+  const e=eodCache[eodKey(o.symbol)], ok=!!(e&&e.rows&&e.rows.length>=2);
+  const missed=!!(e&&e.missAt&&!e.fetching);
+  if(kind==='card'){
+    if(opt) return recordedChartHTML(o,'EOD candles are not available for options · built from your recorded CMP snapshots.');
+    if(ok) return eodChart(e.rows.slice(-10),{head:'EOD candles · last 10 sessions',last:'₹'+fmt(o.cmp),entryDate:o.entryDate,
+      lines:[{v:+o.entry,color:'var(--blue)',tag:'ENTRY'},{v:+(o.currentSL||o.stopLoss),color:'var(--red)',tag:'SL'}],lineNote:'dashed: entry &amp; active SL · tap card for 30 sessions'});
+    return recordedChartHTML(o,missed?`No EOD data found for ${esc(o.symbol)} (check the NSE symbol) · showing your recorded CMP snapshots.`:'Loading EOD candles… showing your recorded CMP snapshots meanwhile.');
+  }
+  if(opt) return eodNote('EOD candles are not available for options.');
+  if(!ok) return eodNote(missed?`No EOD data found for ${esc(o.symbol)} (check the NSE symbol).`:'Loading EOD candles…');
+  if(kind==='pos') return eodChart(e.rows.slice(-30),{H:230,V:36,head:'EOD candles · last 30 sessions',last:'₹'+fmt(o.cmp),entryDate:o.entryDate,
+    lines:[{v:+o.entry,color:'var(--blue)',tag:'ENTRY'},{v:+(o.currentSL||o.stopLoss),color:'var(--red)',tag:'SL'},{v:+o.target,color:'var(--purple)',tag:'TGT'}],lineNote:'dashed: entry, active SL &amp; target'});
+  // journal: window around the trade (entry → exit, with a few sessions either side), 30–60 sessions
+  const rows=e.rows, iX=lastOnOrBefore(rows,o.exitDate||'9999-12-31');
+  if(iX<0) return eodNote('This trade is older than the stored EOD history (about a year).');
+  const iE=(o.entryDate&&o.entryDate>=rows[0].date)?firstOnOrAfter(rows,o.entryDate):-1;
+  const end=Math.min(rows.length-1,iX+3);
+  let start=Math.max(0,iE>=0?Math.min(iE-3,end-29):end-29);
+  if(end-start+1>60) start=end-59;
+  return eodChart(rows.slice(start,end+1),{H:230,V:36,head:'EOD candles · around this trade',last:'Exit ₹'+fmt(o.exitPrice),entryDate:o.entryDate,exitDate:o.exitDate,
+    lines:[{v:+o.entryPrice,color:'var(--blue)',tag:'ENTRY'},{v:+o.stopLoss,color:'var(--red)',tag:'SL'},{v:+o.exitPrice,color:'var(--orange)',tag:'EXIT'}],lineNote:'dashed: entry, SL &amp; exit'});
+}
+function eodSlot(kind,o){
+  setTimeout(()=>ensureEOD(o),0);
+  return `<div class="cc-slot" data-kind="${kind}" data-id="${esc(o.id)}" data-sym="${esc(eodKey(o.symbol))}">${eodInner(kind,o)}</div>`;
+}
+function candleChartSVG(p){ return eodSlot('card',p); }
+function openPositionChart(id){
+  const p=state.positions.find(x=>x.id===id); if(!p) return;
+  const sl=p.currentSL||p.stopLoss;
+  const cells=[['Avg Entry','₹'+fmt(p.entry)],['CMP','₹'+fmt(p.cmp)],['Qty',p.qty],['Held',daysBetween(p.entryDate,today())+' days'],
+    ['Active SL',sl?'₹'+fmt(sl):'—'],['Target',p.target?'₹'+fmt(p.target):'—']];
+  $('detail-title').textContent=`${p.symbol} — last 30 sessions`;
+  $('detail-body').innerHTML=`${eodSlot('pos',p)}
+    <div class="detail-grid">${cells.map(([l,v])=>`<div class="detail-cell"><div class="detail-label">${l}</div><div class="detail-value">${v}</div></div>`).join('')}</div>
+    <button class="btn btn-secondary" style="width:100%;margin-top:12px;padding:10px" onclick="closeModal('modal-detail');openEditModal(${p.id})">✎ Edit position</button>`;
+  openModal('modal-detail');
 }
 
 function cardHTML(p){
@@ -1234,8 +1436,9 @@ function cardHTML(p){
   const cslNote=(p.currentSL&&p.currentSL!==p.stopLoss)?`<span class="badge" style="background:rgba(124,58,237,0.08);border-color:rgba(124,58,237,0.25);color:var(--purple)">CSL ₹${fmt(p.currentSL)}</span>`:'';
 
   return `
-  <div class="card${cardClass}" style="${glow}" onclick="openEditModal(${p.id})">
+  <div class="card${cardClass}" style="${glow}" onclick="openPositionChart(${p.id})">
     <div class="card-actions">
+      <button class="btn-add" onclick="event.stopPropagation();openEditModal(${p.id})">✎ EDIT</button>
       <button class="btn-add" onclick="event.stopPropagation();openAddQtyModal(${p.id})">＋ ADD</button>
       <button class="btn-close-trade" onclick="event.stopPropagation();openCloseModal(${p.id})">CLOSE</button>
       <button class="btn-delete" onclick="event.stopPropagation();deletePosition(${p.id})">×</button>
@@ -1245,7 +1448,7 @@ function cardHTML(p){
       <div><div class="card-pnl-pct" style="color:${c}">${sign(pnlPct)}${fmt(pnlPct,2)}%</div><div class="card-pnl-abs" style="color:${c}">${sign(pnl)}${fmtC(pnl)}</div></div>
     </div>
     <div class="badges"><span class="badge badge-days">${held}d held</span>${optBadge}${addBadge}${cslNote}${slBadge}${tgtBadge}${milestone}${trailNudge}${pullbackBadge}</div>
-    <div class="sparkline">${sparklineSVG(p)}</div>
+    ${candleChartSVG(p)}
     <div class="price-grid">
       <div class="price-cell"><div class="price-cell-label">Avg Entry</div><div class="price-cell-value">₹${fmt(p.entry)}</div></div>
       <div class="price-cell cmp-cell" onclick="openInlineCMP(${p.id},event)" title="Tap to edit CMP"><div class="price-cell-label">CMP</div><div class="price-cell-value" style="color:${c}">₹${fmt(p.cmp)}</div></div>
@@ -1263,6 +1466,7 @@ function cardHTML(p){
       ${toPct!==null?`<span>→TGT: <b style="color:var(--purple)">${fmt(toPct,1)}%</b></span>`:''}
     </div>
     <div class="card-mobile-actions">
+      <button class="btn-add" onclick="event.stopPropagation();openEditModal(${p.id})">✎ EDIT</button>
       <button class="btn-add" onclick="event.stopPropagation();openAddQtyModal(${p.id})">＋ ADD</button>
       <button class="btn-close-trade" onclick="event.stopPropagation();openCloseModal(${p.id})">⬛ CLOSE</button>
       <button class="btn-delete" onclick="event.stopPropagation();deletePosition(${p.id})">×</button>
@@ -1538,6 +1742,7 @@ function openJournalDetail(id){
       <span style="font-size:12px;color:var(--text3)">Exit reason</span>
       <span class="reason-badge" style="background:${rc}1a;border-color:${rc}55;color:${rc}">${esc(j.reason)}</span>
     </div>
+    ${eodSlot('jrn',j)}
     ${journey}
     <div class="section-label" style="margin-top:4px">📝 Notes</div>
     <textarea class="form-textarea" id="jn-notes" placeholder="What did you see? What would you do differently?">${esc(j.notes||'')}</textarea>
