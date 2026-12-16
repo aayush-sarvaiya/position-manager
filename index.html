@@ -638,7 +638,8 @@
         <input class="form-input" id="sync-gist" autocomplete="off" placeholder="created automatically on first sync"></div>
     </div>
     <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--text2);margin:2px 0 10px"><input type="checkbox" id="sync-auto" checked> Sync automatically when I open the app and after changes</label>
-    <div id="sync-status" class="form-hint" style="margin:0 0 10px"></div>
+    <div id="sync-status" class="form-hint" style="margin:0 0 4px"></div>
+    <div id="sync-build" class="form-hint" style="margin:0 0 10px;opacity:.6"></div>
     <button class="btn btn-primary" style="width:100%;padding:10px" onclick="syncSaveAndRun()">Save &amp; sync now</button>
     <div style="display:flex;gap:8px;margin-top:8px">
       <button class="btn btn-secondary" style="flex:1;padding:9px" onclick="syncForce('push')">⬆ Push (overwrite cloud)</button>
@@ -2531,17 +2532,25 @@ let _rz; window.addEventListener('resize',()=>{ clearTimeout(_rz); _rz=setTimeou
 //  CLOUD SYNC (private GitHub Gist)
 // ══════════════════════════════════════════
 const SYNC_FILE='position-manager-data.json';
-let syncCfg=loadSmall('pm-sync',{}), syncBusy=false, syncTimer=null, syncLastAuto=0;
+let syncCfg=loadSmall('pm-sync',{}), syncBusy=false, syncTimer=null, syncLastAuto=0, syncLastErrToast=0;
+const SYNC_BUILD='sync-2 (Dec 16)';
 function syncPersist(){ try { localStorage.setItem('pm-sync',JSON.stringify(syncCfg)); } catch(e){} }
 function syncConfigured(){ return !!syncCfg.token; }
 function syncDevice(){ return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)?'phone':'desktop'; }
 function syncSummary(st){ const p=st.positions.length,j=st.journal.length; return `${p} open position${p===1?'':'s'}, ${j} journal entr${j===1?'y':'ies'}`; }
 function isPristineState(){ return state.positions.length===2&&state.journal.length===0&&!(state.capitalLog||[]).length&&state.positions[0].symbol==='RELIANCE'&&state.positions[1].symbol==='TCS'; }
-function syncBadge(){ const b=$('sync-btn'); if(b) b.textContent=syncConfigured()?(syncCfg.dirty?'☁ Sync •':'☁ Sync ✓'):'☁ Sync'; }
+function syncBadge(){ const b=$('sync-btn'); if(b) b.textContent=syncConfigured()?(syncCfg.lastError?'☁ Sync ⚠':(syncCfg.dirty?'☁ Sync •':'☁ Sync ✓')):'☁ Sync'; }
 function syncStatus(txt){
   const el=$('sync-status'); if(!el) return;
-  if(txt) { el.textContent=txt; return; }
-  el.textContent=syncCfg.lastSync?`Last synced ${new Date(syncCfg.lastSync).toLocaleString()}${syncCfg.dirty?' · this device has unsynced changes':''}`:(syncConfigured()?'Not synced yet.':'');
+  if(txt){ el.textContent=txt; return; }
+  const ci=syncCfg.cloudInfo, parts=[];
+  parts.push(syncCfg.lastSync?`Last synced ${new Date(syncCfg.lastSync).toLocaleString()}`:(syncConfigured()?'Not synced yet.':''));
+  if(syncConfigured()){
+    parts.push('This device: '+syncSummary(state)+(syncCfg.dirty?' (unsynced changes)':''));
+    if(ci) parts.push(`Cloud: revision ${ci.rev} · ${ci.summary} · saved by ${ci.device||'?'}${ci.savedAt?' at '+new Date(ci.savedAt).toLocaleString():''}`);
+    if(syncCfg.lastError) parts.push('⚠ '+syncCfg.lastError);
+  }
+  el.innerHTML=parts.filter(Boolean).map(x=>esc(x)).join('<br>');
 }
 function syncMarkDirty(){
   syncCfg.dirty=true; syncPersist(); syncBadge();
@@ -2575,7 +2584,8 @@ async function syncPush(rev){
   } else {
     await gh('/gists/'+encodeURIComponent(syncCfg.gistId),{method:'PATCH',body:JSON.stringify({files})});
   }
-  syncCfg.baseRev=rev; syncCfg.dirty=false; syncCfg.lastSync=new Date().toISOString(); syncPersist();
+  syncCfg.baseRev=rev; syncCfg.dirty=false; syncCfg.lastSync=new Date().toISOString();
+  syncCfg.cloudInfo={rev,savedAt:syncCfg.lastSync,device:syncDevice(),summary:syncSummary(state)}; syncPersist();
 }
 function syncPull(cloud){
   try { localStorage.setItem('pm-pre-sync-snapshot',JSON.stringify({at:new Date().toISOString(),state})); } catch(e){}
@@ -2598,6 +2608,7 @@ async function syncNow(o){
   try {
     const cloud=syncCfg.gistId?await syncFetchCloud():null;
     const cRev=cloud?(+cloud.rev||0):0, never=syncCfg.baseRev==null;
+    if(cloud) syncCfg.cloudInfo={rev:cRev,savedAt:cloud.savedAt,device:cloud.device,summary:syncSummary(cloud.state)};
     const dirty=never||!!syncCfg.dirty, cloudNew=!!cloud&&(never||cRev>syncCfg.baseRev);
     let action=o.force||null;
     if(!action){
@@ -2624,12 +2635,14 @@ async function syncNow(o){
     } else if(!o.silent){
       showToast('info','☁ Already in sync','');
     }
+    if(syncCfg.lastError){ delete syncCfg.lastError; syncPersist(); }
     syncStatus();
   } catch(e){
     const offline=(e instanceof TypeError);
     const msg=offline?'Could not reach GitHub — offline? It will retry next time.':(e.message||'Sync failed.');
-    syncStatus('⚠ '+msg);
-    if(!o.silent||!offline) { if(!o.silent) showToast('sl','☁ Sync failed',msg); }
+    if(!offline){ syncCfg.lastError=msg; syncPersist(); }
+    syncStatus();
+    if(!offline&&(!o.silent||Date.now()-syncLastErrToast>600000)){ syncLastErrToast=Date.now(); showToast('sl','☁ Sync failed',msg,openSyncModal); }
   } finally {
     syncBusy=false; syncBadge();
     const g=$('sync-gist'); if(g&&syncCfg.gistId) g.value=syncCfg.gistId;
@@ -2639,11 +2652,14 @@ function openSyncModal(){
   $('sync-token').value=syncCfg.token||''; $('sync-gist').value=syncCfg.gistId||''; $('sync-auto').checked=syncCfg.auto!==false;
   let snap=null; try { snap=localStorage.getItem('pm-pre-sync-snapshot'); } catch(e){}
   $('sync-undo').style.display=snap?'block':'none';
+  $('sync-build').textContent='App build: '+SYNC_BUILD;
   syncStatus(); openModal('modal-sync');
 }
 function syncReadFields(){
   const token=$('sync-token').value.trim();
   let gist=$('sync-gist').value.trim(); if(gist.includes('/')) gist=gist.replace(/[?#].*$/,'').split('/').filter(Boolean).pop()||'';
+  if(/^(ghp_|gho_|github_pat_)/.test(gist)){ showToast('sl','☁ That is a token, not a Gist ID','Put the token in the first box. The Gist ID is a ~32-character code (letters a–f and numbers) from the gist\'s web address.'); return false; }
+  if(gist&&!/^[0-9a-f]{20,40}$/i.test(gist)){ showToast('sl','☁ Gist ID looks wrong','It should be a ~32-character code of letters a–f and numbers. Leave it empty on your first device.'); return false; }
   if(gist!==(syncCfg.gistId||'')) syncCfg.baseRev=null;     // different gist = treat as a fresh connection
   if(token!==(syncCfg.token||'')&&!token) { syncCfg.baseRev=null; }
   syncCfg.token=token; syncCfg.gistId=gist; syncCfg.auto=$('sync-auto').checked; syncPersist(); syncBadge();
