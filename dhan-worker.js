@@ -48,7 +48,7 @@ export default {
         const clientId = String(input.clientId || "").trim();
         const pin = String(input.pin || "").trim();
         const totp = String(input.totp || "").trim();
-        if (!clientId || !/^\\d{4,8}$/.test(pin) || !/^\\d{6}$/.test(totp)) {
+        if (!clientId || !/^\d{4,8}$/.test(pin) || !/^\d{6}$/.test(totp)) {
           return json({ error: "Client ID, numeric PIN and six-digit TOTP are required." }, 400, origin);
         }
         const dhanUrl = new URL("https://auth.dhan.co/app/generateAccessToken");
