@@ -152,7 +152,7 @@
   .dash-eyebrow{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--green);font-weight:800;margin-bottom:4px}
   .dash-title{font-size:19px;font-weight:800;letter-spacing:-.5px}
   .dash-note{font-size:10px;color:var(--text3);margin-top:4px}
-  .dash-kpis{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+  .dash-kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin-bottom:14px}
   .dash-kpi{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:13px 14px;box-shadow:var(--shadow);min-width:0}
   .dash-kpi-label{font-size:9px;letter-spacing:.11em;text-transform:uppercase;color:var(--text3);font-weight:700;margin-bottom:7px}
   .dash-kpi-value{font-size:18px;font-weight:800;letter-spacing:-.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -182,7 +182,7 @@
   .candle-last{font-size:10px;font-weight:800;font-variant-numeric:tabular-nums}
   .candle-svg{display:block;width:100%;height:auto;overflow:visible}
   .candle-disclaimer{font-size:8px;color:var(--text3);margin-top:3px;line-height:1.4}
-  @media(max-width:1100px){.dash-kpis{grid-template-columns:repeat(3,minmax(130px,1fr))}}
+  @media(max-width:1100px){.dash-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
   @media(max-width:760px){.dash-panels{grid-template-columns:1fr}.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-kpi-value{font-size:16px}.dash-panel{padding:12px}.dash-table{font-size:9px}}
   @media(max-width:420px){.dash-kpi{padding:10px}.dash-kpi-value{font-size:14px}.dash-table th,.dash-table td{padding-left:4px;padding-right:4px}}
 
@@ -1222,22 +1222,24 @@ function renderPositions(){
   }
   const top=digestHTML+backupHTML+nudgeHTML;
   const m=calcMetrics(), n=state.positions.length;
-  if(!n){
-    el.innerHTML=top+`<div class="dash-head"><div><div class="dash-eyebrow">Portfolio overview</div><div class="dash-title">Your trading dashboard</div><div class="dash-note">Your open positions and portfolio analytics will appear here.</div></div></div><div class="empty"><div class="empty-icon">📊</div><div class="empty-text">No active positions — click ＋ to add one</div></div>`;
-    return;
-  }
   const pnlPct=m.invested>0?m.totalPnL/m.invested*100:0;
   const capitalReturn=state.capital>0?m.totalPnL/state.capital*100:0;
   const pnlColor=m.totalPnL>=0?'var(--green)':'var(--red)';
+  const lockedColor=m.lockedProfit>=0?'var(--green)':'var(--red)';
   const kpi=(label,value,sub,color)=>`<div class="dash-kpi"><div class="dash-kpi-label">${label}</div><div class="dash-kpi-value" style="${color?`color:${color}`:''}">${value}</div><div class="dash-kpi-sub">${sub||'&nbsp;'}</div></div>`;
   const kpis=`<div class="dash-kpis">
-    ${kpi('Invested capital',fmtC(m.invested),`${fmt(m.pctInv,1)}% of available capital`)}
+    ${kpi('Total capital',fmtC(state.capital),'Available trading capital','var(--blue)')}
+    ${kpi('Invested capital',fmtC(m.invested),`${fmt(m.pctInv,1)}% of total capital`)}
     ${kpi('Current value',fmtC(m.currentVal),`${n} open position${n!==1?'s':''}`)}
     ${kpi('Unrealised P&L',`${sign(m.totalPnL)}${fmtC(m.totalPnL)}`,`${sign(pnlPct)}${fmt(pnlPct,2)}% on invested`,pnlColor)}
     ${kpi('Return on capital',`${sign(capitalReturn)}${fmt(capitalReturn,2)}%`,'Open P&L ÷ total capital',pnlColor)}
-    ${kpi('Capital at risk',fmtC(m.totalRisk),`${fmt(m.openRisk,2)}% of total capital`,m.openRisk>3?'var(--orange)':'var(--text)')}
+    ${kpi('Locked profit',`${sign(m.lockedProfit)}${fmtC(m.lockedProfit)}`,`${m.lockedTracked} of ${n} positions with SL · net if all current SLs hit`,lockedColor)}
     ${kpi('Free capital',fmtC(m.freeCapital),`${fmt(m.freePct,1)}% undeployed`,m.freeCapital>=0?'var(--blue)':'var(--red)')}
   </div>`;
+  if(!n){
+    el.innerHTML=top+`<div class="dash-head"><div><div class="dash-eyebrow">Portfolio overview</div><div class="dash-title">Your trading dashboard</div><div class="dash-note">Your open positions and portfolio analytics will appear here.</div></div></div>${kpis}<div class="empty"><div class="empty-icon">📊</div><div class="empty-text">No active positions — click ＋ to add one</div></div>`;
+    return;
+  }
   const rows=state.positions.map(p=>{
     const inv=p.entry*p.qty, value=p.cmp*p.qty, pp=value-inv, weight=m.invested>0?inv/m.invested*100:0;
     return `<tr><td><span class="dash-symbol">${esc(p.symbol)}</span></td><td>${fmtC(inv)}</td><td>${fmtC(value)}</td><td style="color:${pp>=0?'var(--green)':'var(--red)'}">${sign(pp)}${fmtC(pp)}</td><td><div class="dash-weight"><div class="dash-weight-track"><div class="dash-weight-fill" style="width:${Math.min(100,weight)}%"></div></div><span>${fmt(weight,1)}%</span></div></td></tr>`;
