@@ -2617,6 +2617,7 @@ async function dhanSaveCredentials(){
     ['dhan-client','dhan-pin','dhan-totp','dhan-pass'].forEach(id=>$(id).value='');
     $('dhan-setup').style.display='none'; $('dhan-unlock').style.display='block';
     $('dhan-unlock-pass').value=pass;
+    $('dhan-proxy-url-unlock').value=proxy.replace(/\/$/,'');
     await dhanUnlock();
   }catch(e){alert('Could not encrypt credentials: '+e.message);}
 }
