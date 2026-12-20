@@ -2605,12 +2605,14 @@ async function dhanDecrypt(blob,pass){
   return JSON.parse(new TextDecoder().decode(plain));
 }
 async function dhanSaveCredentials(){
+  const proxy=$('dhan-proxy-url').value.trim();
+  try{const u=new URL(proxy);if(u.protocol!=='https:')throw new Error();}catch(e){alert('Enter your deployed HTTPS Cloudflare Worker URL.');return;}
   const client=$('dhan-client').value.trim(),pin=$('dhan-pin').value.trim(),totp=$('dhan-totp').value.replace(/\s+/g,'').toUpperCase(),pass=$('dhan-pass').value;
   if(!client||!pin||!totp||pass.length<12){alert('Enter Client ID, PIN, TOTP secret and a passphrase of at least 12 characters.');return;}
   if(!/^[A-Z2-7]+=*$/.test(totp)){alert('TOTP secret should be a Base32 secret key (letters A–Z and digits 2–7).');return;}
   try{
     const encrypted=await dhanEncrypt({client,pin,totp},pass);
-    localStorage.setItem(DHAN_PROXY_KEY,proxy.replace(/\\/$/,''));
+    localStorage.setItem(DHAN_PROXY_KEY,proxy.replace(/\/$/,''));
     localStorage.setItem(DHAN_STORE_KEY,encrypted);
     ['dhan-client','dhan-pin','dhan-totp','dhan-pass'].forEach(id=>$(id).value='');
     $('dhan-setup').style.display='none'; $('dhan-unlock').style.display='block';
@@ -2636,7 +2638,7 @@ async function dhanUnlock(){
   const pass=$('dhan-unlock-pass').value;
   const proxy=$('dhan-proxy-url-unlock').value.trim();
   try{const u=new URL(proxy);if(u.protocol!=='https:')throw new Error();}catch(e){alert('Enter your deployed HTTPS Cloudflare Worker URL.');return;}
-  localStorage.setItem(DHAN_PROXY_KEY,proxy.replace(/\\/$/,''));
+  localStorage.setItem(DHAN_PROXY_KEY,proxy.replace(/\/$/,''));
   if(!pass){alert('Enter your encryption passphrase.');return;}
   try{
     dhanSecrets=await dhanDecrypt(localStorage.getItem(DHAN_STORE_KEY),pass);
@@ -2660,8 +2662,7 @@ async function dhanAuthenticate(){
     await dhanRefresh();
   }catch(e){
     const cors=/fetch|network|failed to fetch|load failed/i.test(e.message);
-    dhanStatus((cors?'Browser request failed or CORS blocked it. ':'Connection error: ')+e.message);
-    if(cors) dhanStatus('Dhan did not allow this browser request (possibly CORS). Browser-only mode cannot bypass that; a secure server-side proxy would be needed.');
+    dhanStatus((cors?'Could not reach the Cloudflare Worker: ':'Connection error: ')+e.message);
     throw e;
   }
 }
