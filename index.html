@@ -2630,10 +2630,10 @@ async function dhanUnlock(){
   if(!pass){alert('Enter your encryption passphrase.');return;}
   try{
     dhanSecrets=await dhanDecrypt(localStorage.getItem(DHAN_STORE_KEY),pass);
-    $('dhan-unlock-pass').value='';
-    $('dhan-unlock').style.display='none'; $('dhan-connected').style.display='block';
-    await dhanAuthenticate();
-  }catch(e){dhanSecrets=null;alert('Unlock failed. Check your passphrase.');}
+  }catch(e){dhanSecrets=null;alert('Unlock failed. Check your passphrase.');return;}
+  $('dhan-unlock-pass').value='';
+  $('dhan-unlock').style.display='none'; $('dhan-connected').style.display='block';
+  try{await dhanAuthenticate();}catch(e){/* The connection panel shows the detailed authentication or CORS error. */}
 }
 async function dhanAuthenticate(){
   if(!dhanSecrets) throw new Error('Unlock your Dhan credentials first.');
