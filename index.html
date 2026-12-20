@@ -714,6 +714,7 @@
     </div>
     <p class="form-hint" style="margin-top:0">Read-only connection for your Dhan account. Credentials are encrypted in this browser and are not sent to GitHub or your private Gist. Your access token stays in memory only.</p>
     <div id="dhan-setup">
+      <div class="form-group"><label class="form-label">Cloudflare Worker URL</label><input class="form-input" id="dhan-proxy-url" autocomplete="url" placeholder="https://your-worker.your-subdomain.workers.dev"></div>
       <div class="form-group"><label class="form-label">Dhan Client ID</label><input class="form-input" id="dhan-client" autocomplete="off" placeholder="Your Dhan client ID"></div>
       <div class="form-group"><label class="form-label">Trading PIN</label><input class="form-input" id="dhan-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Dhan login PIN"></div>
       <div class="form-group"><label class="form-label">TOTP secret key</label><input class="form-input" id="dhan-totp" type="password" autocomplete="off" placeholder="Base32 secret from authenticator setup"></div>
@@ -722,6 +723,7 @@
       <button class="btn btn-primary" style="width:100%;padding:10px" onclick="dhanSaveCredentials()">Encrypt &amp; save on this device</button>
     </div>
     <div id="dhan-unlock" style="display:none">
+      <div class="form-group"><label class="form-label">Cloudflare Worker URL</label><input class="form-input" id="dhan-proxy-url-unlock" autocomplete="url" placeholder="https://your-worker.your-subdomain.workers.dev"></div>
       <div class="form-group"><label class="form-label">Encryption passphrase</label><input class="form-input" id="dhan-unlock-pass" type="password" autocomplete="current-password" placeholder="Enter your passphrase"></div>
       <button class="btn btn-primary" style="width:100%;padding:10px" onclick="dhanUnlock()">Unlock &amp; connect</button>
       <button class="btn btn-secondary" style="width:100%;margin-top:8px" onclick="dhanForgetCredentials()">Forget encrypted credentials on this device</button>
@@ -734,7 +736,7 @@
       </div>
       <div id="dhan-data" style="margin-top:12px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-word"></div>
     </div>
-    <p class="form-hint" style="margin-top:12px;color:var(--orange)">Security note: GitHub Pages is public even if the source repository is private. This feature stores no secrets in the repository, but browser-only API calls may be blocked by Dhan's CORS policy. If blocked, a secure server-side proxy is required. Do not share your PIN, TOTP secret or passphrase.</p>
+    <p class="form-hint" style="margin-top:12px;color:var(--orange)">Security note: GitHub Pages is public even if the source repository is private. Credentials remain encrypted in this browser; the Worker relays authentication and read-only requests without storing tokens. Do not share your PIN, TOTP secret or passphrase. Do not share your PIN, TOTP secret or passphrase.</p>
   </div>
 </div>
 
@@ -2570,9 +2572,13 @@ let _rz; window.addEventListener('resize',()=>{ clearTimeout(_rz); _rz=setTimeou
 //  DHAN API (read-only; encrypted browser credentials)
 // ══════════════════════════════════════════
 const DHAN_STORE_KEY='pm-dhan-encrypted-v1';
+const DHAN_PROXY_KEY='pm-dhan-proxy-url-v1';
 let dhanSecrets=null, dhanAccessToken=null, dhanTokenExpiry=null, dhanLastData=null;
 function dhanStored(){ try{return !!localStorage.getItem(DHAN_STORE_KEY);}catch(e){return false;} }
 function openDhanModal(){
+  const proxy=localStorage.getItem(DHAN_PROXY_KEY)||'';
+  if($('dhan-proxy-url')) $('dhan-proxy-url').value=proxy;
+  if($('dhan-proxy-url-unlock')) $('dhan-proxy-url-unlock').value=proxy;
   $('dhan-setup').style.display=dhanStored()?'none':'block';
   $('dhan-unlock').style.display=dhanStored()?'block':'none';
   $('dhan-connected').style.display=dhanSecrets?'block':'none';
@@ -2604,6 +2610,7 @@ async function dhanSaveCredentials(){
   if(!/^[A-Z2-7]+=*$/.test(totp)){alert('TOTP secret should be a Base32 secret key (letters A–Z and digits 2–7).');return;}
   try{
     const encrypted=await dhanEncrypt({client,pin,totp},pass);
+    localStorage.setItem(DHAN_PROXY_KEY,proxy.replace(/\\/$/,''));
     localStorage.setItem(DHAN_STORE_KEY,encrypted);
     ['dhan-client','dhan-pin','dhan-totp','dhan-pass'].forEach(id=>$(id).value='');
     $('dhan-setup').style.display='none'; $('dhan-unlock').style.display='block';
@@ -2627,6 +2634,9 @@ async function dhanTotp(secret){
 }
 async function dhanUnlock(){
   const pass=$('dhan-unlock-pass').value;
+  const proxy=$('dhan-proxy-url-unlock').value.trim();
+  try{const u=new URL(proxy);if(u.protocol!=='https:')throw new Error();}catch(e){alert('Enter your deployed HTTPS Cloudflare Worker URL.');return;}
+  localStorage.setItem(DHAN_PROXY_KEY,proxy.replace(/\\/$/,''));
   if(!pass){alert('Enter your encryption passphrase.');return;}
   try{
     dhanSecrets=await dhanDecrypt(localStorage.getItem(DHAN_STORE_KEY),pass);
@@ -2640,8 +2650,9 @@ async function dhanAuthenticate(){
   dhanStatus('Generating a fresh 24-hour Dhan access token…');
   try{
     const otp=await dhanTotp(dhanSecrets.totp);
-    const url='https://auth.dhan.co/app/generateAccessToken?dhanClientId='+encodeURIComponent(dhanSecrets.client)+'&pin='+encodeURIComponent(dhanSecrets.pin)+'&totp='+encodeURIComponent(otp);
-    const res=await fetch(url,{method:'POST',headers:{'Accept':'application/json'},cache:'no-store'});
+    const proxy=localStorage.getItem(DHAN_PROXY_KEY);
+    if(!proxy) throw new Error('Cloudflare Worker URL is missing. Lock and unlock again with your Worker URL.');
+    const res=await fetch(proxy+'/auth',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({clientId:dhanSecrets.client,pin:dhanSecrets.pin,totp:otp}),cache:'no-store'});
     const body=await res.json().catch(()=>({}));
     if(!res.ok||!body.accessToken) throw new Error(body.message||body.error||('Dhan authentication failed (HTTP '+res.status+').'));
     dhanAccessToken=body.accessToken; dhanTokenExpiry=body.expiryTime||null;
@@ -2655,9 +2666,10 @@ async function dhanAuthenticate(){
   }
 }
 async function dhanApi(path){
-  const res=await fetch('https://api.dhan.co/v2'+path,{headers:{'Accept':'application/json','access-token':dhanAccessToken,'client-id':dhanSecrets.client},cache:'no-store'});
+  const proxy=localStorage.getItem(DHAN_PROXY_KEY);
+  const res=await fetch(proxy+'/api',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({path,clientId:dhanSecrets.client,accessToken:dhanAccessToken}),cache:'no-store'});
   const txt=await res.text(); let data; try{data=txt?JSON.parse(txt):{};}catch(e){data={raw:txt};}
-  if(!res.ok) throw new Error((data&&data.message)||('Dhan API HTTP '+res.status));
+  if(!res.ok) throw new Error((data&&data.message)||data.error||('Dhan API HTTP '+res.status));
   return data;
 }
 async function dhanRefresh(){
