@@ -441,6 +441,7 @@
       <button class="btn btn-backup" onclick="document.getElementById('restoreInput').click()">⬆ Restore</button>
       <input type="file" id="restoreInput" accept=".json" style="display:none" onchange="restoreData(event)">
       <button class="btn btn-backup" id="sync-btn" onclick="openSyncModal()">☁ Sync</button>
+      <button class="btn btn-secondary" id="dhan-btn" onclick="openDhanModal()">🔗 Dhan</button>
       <button class="btn btn-funds" onclick="openCapitalModal()">💰 Funds</button>
       <button class="btn btn-primary" onclick="openAddModal()">＋ Position</button>
     </div>
@@ -700,6 +701,40 @@
       <button class="btn btn-secondary" onclick="closeModal('modal-bulk')">Cancel</button>
       <button class="btn btn-primary" onclick="applyBulkCMP()">Apply Updates</button>
     </div>
+  </div>
+</div>
+
+
+<!-- Dhan API — browser-only encrypted credentials; never included in cloud sync -->
+<div class="modal-overlay" id="modal-dhan" style="display:none">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <div class="modal-title">🔗 Dhan connection</div>
+      <button class="modal-close" onclick="closeModal('modal-dhan')">×</button>
+    </div>
+    <p class="form-hint" style="margin-top:0">Read-only connection for your Dhan account. Credentials are encrypted in this browser and are not sent to GitHub or your private Gist. Your access token stays in memory only.</p>
+    <div id="dhan-setup">
+      <div class="form-group"><label class="form-label">Dhan Client ID</label><input class="form-input" id="dhan-client" autocomplete="off" placeholder="Your Dhan client ID"></div>
+      <div class="form-group"><label class="form-label">Trading PIN</label><input class="form-input" id="dhan-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Dhan login PIN"></div>
+      <div class="form-group"><label class="form-label">TOTP secret key</label><input class="form-input" id="dhan-totp" type="password" autocomplete="off" placeholder="Base32 secret from authenticator setup"></div>
+      <div class="form-group"><label class="form-label">Encryption passphrase</label><input class="form-input" id="dhan-pass" type="password" autocomplete="new-password" placeholder="Create a strong passphrase"></div>
+      <p class="form-hint">The passphrase encrypts your Client ID, PIN and TOTP secret using your browser's Web Crypto API. Keep it safe; it cannot be recovered.</p>
+      <button class="btn btn-primary" style="width:100%;padding:10px" onclick="dhanSaveCredentials()">Encrypt &amp; save on this device</button>
+    </div>
+    <div id="dhan-unlock" style="display:none">
+      <div class="form-group"><label class="form-label">Encryption passphrase</label><input class="form-input" id="dhan-unlock-pass" type="password" autocomplete="current-password" placeholder="Enter your passphrase"></div>
+      <button class="btn btn-primary" style="width:100%;padding:10px" onclick="dhanUnlock()">Unlock &amp; connect</button>
+      <button class="btn btn-secondary" style="width:100%;margin-top:8px" onclick="dhanForgetCredentials()">Forget encrypted credentials on this device</button>
+    </div>
+    <div id="dhan-connected" style="display:none">
+      <div id="dhan-status" class="form-hint" style="margin:0 0 10px"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" style="flex:1" onclick="dhanRefresh()">↻ Refresh account data</button>
+        <button class="btn btn-secondary" onclick="dhanLock()">Lock</button>
+      </div>
+      <div id="dhan-data" style="margin-top:12px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-word"></div>
+    </div>
+    <p class="form-hint" style="margin-top:12px;color:var(--orange)">Security note: GitHub Pages is public even if the source repository is private. This feature stores no secrets in the repository, but browser-only API calls may be blocked by Dhan's CORS policy. If blocked, a secure server-side proxy is required. Do not share your PIN, TOTP secret or passphrase.</p>
   </div>
 </div>
 
@@ -2529,6 +2564,127 @@ function drawEquityChart(){
   canvas.style.cursor='crosshair';
 }
 let _rz; window.addEventListener('resize',()=>{ clearTimeout(_rz); _rz=setTimeout(()=>{ if(currentTab==='journal') drawEquityChart(); },150); });
+
+
+// ══════════════════════════════════════════
+//  DHAN API (read-only; encrypted browser credentials)
+// ══════════════════════════════════════════
+const DHAN_STORE_KEY='pm-dhan-encrypted-v1';
+let dhanSecrets=null, dhanAccessToken=null, dhanTokenExpiry=null, dhanLastData=null;
+function dhanStored(){ try{return !!localStorage.getItem(DHAN_STORE_KEY);}catch(e){return false;} }
+function openDhanModal(){
+  $('dhan-setup').style.display=dhanStored()?'none':'block';
+  $('dhan-unlock').style.display=dhanStored()?'block':'none';
+  $('dhan-connected').style.display=dhanSecrets?'block':'none';
+  if(dhanSecrets) dhanStatus('Unlocked in this browser. Access token '+(dhanAccessToken?'active':'not generated')+'.');
+  openModal('modal-dhan');
+}
+function dhanStatus(msg){ const el=$('dhan-status'); if(el) el.textContent=msg; }
+function dhanB64(bytes){ let bin=''; new Uint8Array(bytes).forEach(b=>bin+=String.fromCharCode(b)); return btoa(bin); }
+function dhanUnB64(s){ const bin=atob(s); return Uint8Array.from(bin,c=>c.charCodeAt(0)); }
+async function dhanDerive(pass,salt){
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function dhanEncrypt(obj,pass){
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await dhanDerive(pass,salt),plain=new TextEncoder().encode(JSON.stringify(obj));
+  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain);
+  return JSON.stringify({v:1,salt:dhanB64(salt),iv:dhanB64(iv),data:dhanB64(cipher)});
+}
+async function dhanDecrypt(blob,pass){
+  const x=JSON.parse(blob); if(x.v!==1) throw new Error('Unsupported encrypted credential format.');
+  const key=await dhanDerive(pass,dhanUnB64(x.salt));
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:dhanUnB64(x.iv)},key,dhanUnB64(x.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+async function dhanSaveCredentials(){
+  const client=$('dhan-client').value.trim(),pin=$('dhan-pin').value.trim(),totp=$('dhan-totp').value.replace(/\s+/g,'').toUpperCase(),pass=$('dhan-pass').value;
+  if(!client||!pin||!totp||pass.length<12){alert('Enter Client ID, PIN, TOTP secret and a passphrase of at least 12 characters.');return;}
+  if(!/^[A-Z2-7]+=*$/.test(totp)){alert('TOTP secret should be a Base32 secret key (letters A–Z and digits 2–7).');return;}
+  try{
+    const encrypted=await dhanEncrypt({client,pin,totp},pass);
+    localStorage.setItem(DHAN_STORE_KEY,encrypted);
+    ['dhan-client','dhan-pin','dhan-totp','dhan-pass'].forEach(id=>$(id).value='');
+    $('dhan-setup').style.display='none'; $('dhan-unlock').style.display='block';
+    $('dhan-unlock-pass').value=pass;
+    await dhanUnlock();
+  }catch(e){alert('Could not encrypt credentials: '+e.message);}
+}
+function dhanBase32ToBytes(s){
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits='',out=[];
+  for(const ch of s.replace(/=+$/,'')){const v=alphabet.indexOf(ch);if(v<0)throw new Error('Invalid Base32 TOTP secret.');bits+=v.toString(2).padStart(5,'0');}
+  for(let i=0;i+8<=bits.length;i+=8)out.push(parseInt(bits.slice(i,i+8),2));
+  return new Uint8Array(out);
+}
+async function dhanTotp(secret){
+  const key=await crypto.subtle.importKey('raw',dhanBase32ToBytes(secret),{name:'HMAC',hash:'SHA-1'},false,['sign']);
+  const counter=Math.floor(Date.now()/1000/30),buf=new ArrayBuffer(8),view=new DataView(buf);
+  view.setUint32(4,counter,false);
+  const mac=new Uint8Array(await crypto.subtle.sign('HMAC',key,buf)),off=mac[mac.length-1]&15;
+  const code=((mac[off]&127)<<24)|(mac[off+1]<<16)|(mac[off+2]<<8)|mac[off+3];
+  return String(code%1000000).padStart(6,'0');
+}
+async function dhanUnlock(){
+  const pass=$('dhan-unlock-pass').value;
+  if(!pass){alert('Enter your encryption passphrase.');return;}
+  try{
+    dhanSecrets=await dhanDecrypt(localStorage.getItem(DHAN_STORE_KEY),pass);
+    $('dhan-unlock-pass').value='';
+    $('dhan-unlock').style.display='none'; $('dhan-connected').style.display='block';
+    await dhanAuthenticate();
+  }catch(e){dhanSecrets=null;alert('Unlock failed. Check your passphrase.');}
+}
+async function dhanAuthenticate(){
+  if(!dhanSecrets) throw new Error('Unlock your Dhan credentials first.');
+  dhanStatus('Generating a fresh 24-hour Dhan access token…');
+  try{
+    const otp=await dhanTotp(dhanSecrets.totp);
+    const url='https://auth.dhan.co/app/generateAccessToken?dhanClientId='+encodeURIComponent(dhanSecrets.client)+'&pin='+encodeURIComponent(dhanSecrets.pin)+'&totp='+encodeURIComponent(otp);
+    const res=await fetch(url,{method:'POST',headers:{'Accept':'application/json'},cache:'no-store'});
+    const body=await res.json().catch(()=>({}));
+    if(!res.ok||!body.accessToken) throw new Error(body.message||body.error||('Dhan authentication failed (HTTP '+res.status+').'));
+    dhanAccessToken=body.accessToken; dhanTokenExpiry=body.expiryTime||null;
+    dhanStatus('Authenticated. Access token generated'+(dhanTokenExpiry?' · expires '+dhanTokenExpiry:'')+'. Loading read-only account data…');
+    await dhanRefresh();
+  }catch(e){
+    const cors=/fetch|network|failed to fetch|load failed/i.test(e.message);
+    dhanStatus((cors?'Browser request failed or CORS blocked it. ':'Connection error: ')+e.message);
+    if(cors) dhanStatus('Dhan did not allow this browser request (possibly CORS). Browser-only mode cannot bypass that; a secure server-side proxy would be needed.');
+    throw e;
+  }
+}
+async function dhanApi(path){
+  const res=await fetch('https://api.dhan.co/v2'+path,{headers:{'Accept':'application/json','access-token':dhanAccessToken,'client-id':dhanSecrets.client},cache:'no-store'});
+  const txt=await res.text(); let data; try{data=txt?JSON.parse(txt):{};}catch(e){data={raw:txt};}
+  if(!res.ok) throw new Error((data&&data.message)||('Dhan API HTTP '+res.status));
+  return data;
+}
+async function dhanRefresh(){
+  if(!dhanSecrets) return;
+  if(!dhanAccessToken){await dhanAuthenticate();return;}
+  dhanStatus('Fetching funds and open positions…');
+  try{
+    const results=await Promise.allSettled([dhanApi('/fundlimit'),dhanApi('/positions'),dhanApi('/holdings')]);
+    const names=['Funds','Open positions','Holdings'];
+    const out={};
+    results.forEach((r,i)=>out[names[i]]=r.status==='fulfilled'?r.value:{error:r.reason.message});
+    dhanLastData=out;
+    $('dhan-data').textContent=JSON.stringify(out,null,2);
+    const failed=results.filter(x=>x.status==='rejected').length;
+    dhanStatus(failed?'Connected, but '+failed+' account endpoint(s) failed. See details below.':'Connected successfully · funds, positions and holdings loaded. Read-only mode.');
+  }catch(e){dhanStatus('Could not load account data: '+e.message);}
+}
+function dhanLock(){
+  dhanSecrets=null; dhanAccessToken=null; dhanTokenExpiry=null; dhanLastData=null;
+  $('dhan-data').textContent=''; $('dhan-connected').style.display='none'; $('dhan-unlock').style.display=dhanStored()?'block':'none';
+  dhanStatus('Locked. Credentials remain encrypted on this device.');
+}
+function dhanForgetCredentials(){
+  if(!confirm('Delete the encrypted Dhan credentials saved in this browser?'))return;
+  try{localStorage.removeItem(DHAN_STORE_KEY);}catch(e){}
+  dhanLock(); $('dhan-unlock').style.display='none'; $('dhan-setup').style.display='block';
+}
 
 // ══════════════════════════════════════════
 //  CLOUD SYNC (private GitHub Gist)
